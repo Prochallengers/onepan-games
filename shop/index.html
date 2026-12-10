@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>작은무대 서식실 · 주문하기</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#f6f4ef;color:#222}main{max-width:640px;margin:0 auto;padding:20px}
+h1{font-size:22px}.c{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.p{font-weight:700;color:#c0392b}ol li{margin:6px 0}.n{color:#777;font-size:13px;line-height:1.5}#pay{background:#fffbe6}</style></head>
+<body><main>
+<h1>작은무대 서식실 · 주문하기</h1>
+<div class="c"><b>교회학교 성탄 성극 키트 「빈 방은 없었지만」</b> <span class="p">7,900원</span><br>
+10분 창작 성극 대본(워드, 한국어·영어) + 큐시트·배역표·소품·연습 일정(엑셀). 7~15명, 유치부~초등부.<br>
+<span class="n">성경 번역본 본문과 찬양 가사는 포함하지 않았습니다(낭독 위치·곡명만 안내).</span></div>
+<div class="c"><b>소규모 사업장 위험성평가 실무 서식 키트</b> <span class="p">9,900원</span><br>
+빈도×강도 자동 계산 위험성평가표, 개선조치 대장, TBM 일지, 교육 일지, 근로자 참여·공유 기록(엑셀).<br>
+<span class="n">기록을 돕는 서식 예시이며 법적 의무 이행을 보증하지 않습니다.</span></div>
+<div class="c"><b>외국인 손님용 다국어 QR 메뉴판 제작</b> <span class="p">25,000원부터</span><br>
+한·영·일·중 메뉴, 맵기·알레르기 표시, QR 인쇄 파일. <a href="../qr-menu-sample/">샘플 보기</a></div>
+<div class="c" id="pay"><b>주문 방법</b>
+<ol><li>아래 계좌로 상품 금액을 입금해 주세요.</li>
+<li>이메일로 <b>상품명, 입금자명, 파일 받을 이메일</b>을 보내 주세요.</li>
+<li>입금을 확인한 뒤 같은 날 안에 이메일로 파일을 보내 드립니다(QR 메뉴판은 메뉴 사진을 받은 뒤 2일 안에 제작).</li></ol>
+<p id="acct"></p>
+<p class="n">현금영수증이 필요하면 이메일에 휴대폰 번호나 사업자번호를 함께 적어 주세요. 디지털 파일은 전달 후 환불이 어렵습니다. 파일은 구매한 교회·사업장 안에서 자유롭게 수정해 쓸 수 있으며 재판매·재배포는 안 됩니다.</p>
+<p class="n" id="biz"></p></div>
+</main>
+<script>
+// 사용자가 직접 채우는 값 (비어 있으면 '준비 중'으로 표시)
+const BANK='';      // 예: '○○은행 123-456-789012 (예금주 ○○○)'
+const EMAIL='';     // 주문 받을 이메일
+const BIZ='';       // 상호 · 대표자 · 사업자등록번호 (전자상거래 표시용)
+document.getElementById('acct').innerHTML=BANK&&EMAIL?('<b>입금 계좌</b> '+BANK+'<br><b>주문 이메일</b> <a href="mailto:'+EMAIL+'">'+EMAIL+'</a>'):'<b>주문 접수 준비 중입니다.</b>';
+document.getElementById('biz').textContent=BIZ;
+</script></body></html>
