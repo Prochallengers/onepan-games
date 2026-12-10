@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>골든타임 현장 — 응급처치·안전 시뮬레이션 (시제품)</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#1d2330;color:#fff;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;touch-action:none}
+#wrap{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
+canvas{background:#2b3240;max-width:100vw;max-height:calc(100vh - 28px);image-rendering:auto}
+#hud{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:8px;pointer-events:none;font-size:14px}
+.pill{background:rgba(0,0,0,.55);padding:6px 10px;border-radius:14px}
+#note{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:12px;background:#b3261e;padding:5px}
+#panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);background:#fff;color:#1d2330;border-radius:16px;padding:18px;display:none;box-shadow:0 10px 40px rgba(0,0,0,.5);max-height:86vh;overflow:auto}
+#panel h2{margin:0 0 6px;font-size:20px}#panel p{margin:6px 0;line-height:1.5}
+.opt{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border:2px solid #d0d5de;border-radius:12px;background:#f6f7f9;font-size:16px;cursor:pointer;color:#1d2330}
+.opt:hover{border-color:#2f6fed}.go{background:#2f6fed;color:#fff;border:0;text-align:center}
+.bar{height:8px;background:#e3e6eb;border-radius:4px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:#e8a33d}
+.fb{padding:10px;border-radius:10px;margin:8px 0}.ok{background:#e4f6e8}.no{background:#fde8e6}
+#act{position:absolute;right:16px;bottom:44px;width:74px;height:74px;border-radius:50%;background:#2f6fed;color:#fff;font-size:15px;border:0;display:none}
+small{color:#667}
+</style></head><body>
+<div id="wrap"><canvas id="c" width="800" height="560"></canvas>
+<div id="hud"><span class="pill" id="h1">점검 60초</span><span class="pill" id="h2">위험 0/6</span><span class="pill" id="h3"></span></div>
+<button id="act">살피기</button>
+<div id="panel"></div>
+<div id="note">교육용 참고 게임입니다. 실제 상황에서는 바로 119에 신고하고 구급상황요원의 안내를 따르세요.</div></div>
+<script>
+const T=40,W=20,H=14,cv=document.getElementById('c'),g=cv.getContext('2d'),P=document.getElementById('panel'),ACT=document.getElementById('act');
+// 벽(타일 단위 사각형: x,y,w,h)
+const walls=[[0,0,20,1],[0,13,20,1],[0,0,1,14],[19,0,1,14],
+ [9,1,1,2],[9,4,1,3],[11,1,1,2],[11,4,1,2],[12,6,7,1],[1,7,4,1],[6,7,3,1],[10,8,1,3],[10,12,1,1]];
+const furn=[[2,2,2,1,'#8a6d4b','책상'],[5,2,2,1,'#8a6d4b','책상'],[2,4,2,1,'#8a6d4b','책상'],[5,4,2,1,'#8a6d4b','책상'],
+ [13,1,4,1,'#9aa3ad','조리대'],[12,3,2,2,'#c9b48a','식탁'],[13,11,4,1,'#6d7b8a','작업대'],[1,9,2,2,'#7c6a55','창고 선반']];
+const hz=[ // 위험 요소
+ {id:'floor',x:8,y:8,t:'젖은 바닥',d:'물이 흘러 미끄러워요. 닦고 "미끄럼 주의" 표지를 세웠어요.',col:'#5aa9e6'},
+ {id:'cord',x:14,y:10,t:'피복이 벗겨진 전선',d:'감전 위험이 있어요. 사용을 멈추고 플러그를 뽑은 뒤 교체를 요청했어요.',col:'#f2c14e'},
+ {id:'exit',x:2,y:12,t:'비상구 앞 상자',d:'대피로가 막혀 있었어요. 상자를 옮겨 길을 텄어요.',col:'#b07d48'},
+ {id:'pot',x:15,y:1,t:'바깥으로 튀어나온 냄비 손잡이',d:'지나가다 걸리면 뜨거운 물을 쏟을 수 있어요. 손잡이를 안쪽으로 돌렸어요.',col:'#e05d44'},
+ {id:'ladder',x:17,y:8,t:'흔들리는 사다리',d:'고정되지 않아 넘어질 수 있어요. 펼침 고정을 걸고 혼자 오르지 않도록 표시했어요.',col:'#c08bd9'},
+ {id:'ext',x:10,y:3,t:'소화기 앞을 막은 수레',d:'소화기를 바로 꺼낼 수 없었어요. 수레를 치웠어요.',col:'#d94848'}];
+const info={x:8,y:1,t:'자동심장충격기(AED) 보관함',d:'위치를 알아 두면 위급할 때 바로 가져올 수 있어요.'};
+let pl={x:8.5*T,y:10.5*T,tx:null,ty:null},found=new Set(),aedSeen=false,phase='intro',clock=60,npcs=[
+ {n:'김 반장',x:15*T,y:9.5*T,c:'#3fa36b'},{n:'이 대리',x:4*T,y:3.5*T,c:'#d9822b'},{n:'박 주임',x:13.5*T,y:2.5*T,c:'#8e6cc9'}];
+let victim=null,inc=null,keys={},t0=performance.now(),log=[],score={ok:0,no:0,late:0},stepT=0;
+// ---------- 사고 시나리오 (출처는 first-aid-plan.md) ----------
+const S={
+arrest:{title:'쓰러진 동료',who:1,intro:'이 대리가 갑자기 쓰러졌어요! 반응이 없어 보여요.',steps:[
+ {q:'먼저 무엇을 할까요?',o:[['주변이 안전한지 살피고 다가간다',1,'구조자가 다치면 아무도 도울 수 없어요. 안전 확인이 먼저예요.'],['바로 일으켜 앉힌다',0,'쓰러진 사람을 함부로 움직이지 않아요. 안전 확인과 반응 확인이 먼저예요.'],['물을 먹인다',0,'의식이 없는 사람에게 물을 주면 기도가 막힐 수 있어요.']]},
+ {q:'반응을 어떻게 확인할까요?',o:[['양 어깨를 두드리며 "괜찮으세요?" 하고 크게 부른다',1,'어깨를 두드리며 크게 불러 반응을 봐요.'],['뺨을 세게 때린다',0,'때려서 깨우는 방법이 아니에요. 어깨를 두드리며 불러요.'],['손발을 주무른다',0,'반응 확인이 늦어져요. 어깨를 두드리며 불러요.']]},
+ {q:'반응이 없어요. 도움을 어떻게 요청할까요?',o:[['"김 반장님! 119 신고하고 자동심장충격기 가져다 주세요!" 하고 한 사람을 지목한다',1,'"누가 좀"이라고 하면 서로 미룰 수 있어요. 한 사람을 정해서 부탁해요.'],['"누가 신고 좀 해 주세요!" 하고 외친다',0,'틀린 건 아니지만 서로 미루기 쉬워요. 한 사람을 지목하는 게 좋아요.'],['혼자 해결하려고 아무도 부르지 않는다',0,'119 신고와 자동심장충격기가 꼭 필요해요. 바로 도움을 요청해요.']]},
+ {q:'숨을 쉬는지 어떻게 볼까요?',o:[['얼굴과 가슴을 10초 안에 살핀다',1,'10초 안에 호흡이 없거나 이상한지 확인해요.'],['1분 동안 맥박을 찾는다',0,'일반인은 맥박을 찾느라 시간을 쓰지 않아요. 호흡만 10초 안에 봐요.'],['거울을 가져와 입에 대 본다',0,'시간이 너무 걸려요. 얼굴과 가슴을 10초 안에 살펴요.']]},
+ {q:'숨을 "컥컥" 헐떡이듯 가끔 쉬어요. 어떻게 할까요?',o:[['정상 호흡이 아니므로 바로 가슴압박을 시작한다',1,'헐떡이는 숨(심정지 호흡)은 정상 호흡이 아니에요. 바로 가슴압박!'],['숨을 쉬고 있으니 지켜본다',0,'헐떡이는 숨은 심정지의 신호일 수 있어요. 가슴압박을 시작해요.'],['구급차가 올 때까지 기다린다',0,'기다리는 동안 가슴압박이 필요해요.']]},
+ {mini:'cpr'},{mini:'aed'},{mini:'cpr2'}],end:'구급대원이 도착해 이어받았어요.'},
+choke:{title:'숨이 막힌 동료',who:2,intro:'박 주임이 간식을 먹다가 두 손으로 목을 움켜쥐고 말을 못 해요!',steps:[
+ {q:'기침을 하지도, 말을 하지도 못해요. 무엇을 할까요?',o:[['119 신고를 부탁하고 등 두드리기 5회를 한다',1,'성인은 등 두드리기 5회를 먼저 해요(2025 지침).'],['물을 마시게 한다',0,'물은 기도를 더 막을 수 있어요.'],['손가락을 입에 넣어 더듬는다',0,'보이지 않는 이물을 손가락으로 찾으면 더 깊이 밀어 넣을 수 있어요.']]},
+ {q:'등 두드리기 5회로 나오지 않았어요.',o:[['뒤에서 감싸 안고 배꼽과 명치 사이를 위로 밀어 올리는 복부 밀어내기 5회',1,'효과가 없으면 복부 밀어내기 5회로 넘어가요.'],['더 세게 등을 계속 두드린다',0,'5회 뒤 효과가 없으면 복부 밀어내기로 바꿔요.'],['눕혀서 기다린다',0,'의식이 있는 동안에는 등 두드리기와 복부 밀어내기를 이어 가요.']]},
+ {q:'아직 막혀 있어요.',o:[['등 두드리기 5회와 복부 밀어내기 5회를 번갈아 반복한다',1,'나올 때까지 번갈아 반복해요.'],['포기하고 구급차만 기다린다',0,'구급차가 오는 동안에도 계속해요.']]},
+ {q:'의식을 잃고 쓰러졌어요!',o:[['바닥에 눕히고 바로 심폐소생술(가슴압박)을 시작한다',1,'의식을 잃으면 바로 심폐소생술로 바꿔요.'],['일으켜 세워 다시 복부 밀어내기를 한다',0,'의식이 없으면 눕히고 가슴압박을 해요.']]},
+ {mini:'cpr'}],end:'구급대원이 도착해 이어받았어요. 이물이 나온 뒤에도 병원 진료가 필요해요.'},
+burn:{title:'뜨거운 물에 덴 동료',who:2,intro:'냄비가 걸려 넘어지며 박 주임 손등에 뜨거운 물이 쏟아졌어요!',steps:[
+ {q:'가장 먼저?',o:[['불을 끄고 뜨거운 것에서 떨어지게 한다',1,'더 다치지 않게 열원부터 멀리해요.'],['일단 사진을 찍어 둔다',0,'지금은 식히는 게 급해요.']]},
+ {q:'데인 부위를 어떻게 할까요?',o:[['흐르는 시원한 물로 20분 이상 식힌다',1,'찬물로 20분 이상 식혀요(정책브리핑 화상 응급처치).'],['된장이나 치약을 바른다',0,'검증되지 않은 민간요법이에요. 물로 식히는 게 먼저예요.'],['잠깐 1분만 식힌다',0,'너무 짧아요. 20분 이상 식혀요.']]},
+ {q:'물집이 생겼어요.',o:[['터뜨리지 않고 깨끗한 거즈로 덮는다',1,'물집은 터뜨리지 않고 깨끗한 거즈로 덮어요.'],['바늘로 터뜨린다',0,'물집은 터뜨리지 않아요.']]},
+ {q:'피부가 하얗게 또는 검게 변하고 감각이 없어요.',o:[['바로 병원(119)으로 간다',1,'깊은 화상은 바로 병원으로 가야 해요.'],['괜찮아 보이니 그냥 둔다',0,'감각이 없는 깊은 화상일 수 있어요. 바로 병원으로!']]}],end:'병원으로 이송했어요.'},
+shock:{title:'감전된 동료',who:0,intro:'김 반장이 벗겨진 전선을 만지다 쓰러졌어요! 아직 전선에 닿아 있어요.',steps:[
+ {q:'가장 먼저?',o:[['절대 맨손으로 만지지 않고, 차단기나 플러그로 전원을 끈다',1,'전기가 흐르는 사람을 만지면 구조자도 감전돼요. 전원 차단이 먼저예요.'],['손을 잡아 끌어낸다',0,'구조자도 감전돼요! 전원을 먼저 끄세요.'],['물을 뿌린다',0,'물은 전기를 더 잘 통하게 해요.']]},
+ {q:'전원을 껐어요. 다음은?',o:[['"이 대리님! 119 신고하고 자동심장충격기 가져다 주세요!"',1,'한 사람을 지목해서 신고와 AED를 부탁해요.'],['괜찮은지 혼자 지켜본다',0,'감전은 겉으로 멀쩡해 보여도 위험할 수 있어요. 119에 신고해요.']]},
+ {q:'반응이 없고 정상적으로 숨을 쉬지 않아요.',o:[['바로 가슴압박을 시작한다',1,'반응과 정상 호흡이 없으면 심폐소생술을 해요.'],['화상 부위부터 식힌다',0,'숨을 안 쉬면 가슴압박이 먼저예요.']]},
+ {mini:'cpr'},{mini:'aed'},{mini:'cpr2'}],end:'구급대원이 도착해 이어받았어요.'}};
+// ---------- 입력 ----------
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if((e.key==='e'||e.key===' ')&&phase==='explore'){tryAct();e.preventDefault()}if(e.key===' '&&mini&&mini.tap){mini.tap();e.preventDefault()}});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+function cpos(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]}
+cv.addEventListener('pointerdown',e=>{const[x,y]=cpos(e);if(mini&&mini.click){mini.click(x,y);return}if(mini&&mini.tap){mini.tap();return}
+ if(phase==='explore'||phase==='run'){const h=near(x,y,1.2);if(h&&dist(pl.x,pl.y,(h.x+.5)*T,(h.y+.5)*T)<1.8*T&&phase==='explore'){tryAct();return}pl.tx=x;pl.ty=y}});
+ACT.onclick=()=>{if(mini&&mini.tap)mini.tap();else tryAct()};
+const dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
+function near(x,y,r){let all=hz.filter(h=>!found.has(h.id));if(!aedSeen)all=all.concat([info]);return all.find(h=>dist(x,y,(h.x+.5)*T,(h.y+.5)*T)<r*T)}
+function tryAct(){if(phase!=='explore')return;const h=near(pl.x,pl.y,1.6);if(!h)return;
+ if(h===info){aedSeen=true;toast('발견: '+h.t+' — '+h.d)}else{found.add(h.id);toast('위험 제거: '+h.t+' — '+h.d)}}
+let toastT=0,toastS='';function toast(s){toastS=s;toastT=4}
+function blocked(x,y){const r=12;for(const w of walls.concat(furn)){if(x+r>w[0]*T&&x-r<(w[0]+w[2])*T&&y+r>w[1]*T&&y-r<(w[1]+w[3])*T)return true}return false}
+// ---------- 루프 ----------
+let last=performance.now(),mini=null;
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
+function update(dt){if(toastT>0)toastT-=dt;
+ if(phase==='explore'||phase==='run'){let vx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),vy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
+  if(vx||vy)pl.tx=null;else if(pl.tx!=null){const dx=pl.tx-pl.x,dy=pl.ty-pl.y,l=Math.hypot(dx,dy);if(l<4)pl.tx=null;else{vx=dx/l;vy=dy/l}}
+  const sp=(phase==='run'?190:150)*dt,l=Math.hypot(vx,vy)||1;const nx=pl.x+vx/l*sp,ny=pl.y+vy/l*sp;
+  if(!blocked(nx,pl.y))pl.x=nx;if(!blocked(pl.x,ny))pl.y=ny;}
+ if(phase==='explore'){clock-=dt;ACT.style.display=near(pl.x,pl.y,1.6)?'block':'none';if(clock<=0||found.size===hz.length&&aedSeen)startIncident()}
+ if(phase==='run'){clock+=dt;if(dist(pl.x,pl.y,victim.x,victim.y)<1.3*T){phase='steps';pl.tx=null;score.arrive=clock;stepI=0;showStep()}}
+ if(phase==='steps'&&!mini)stepT+=dt;
+ if(mini&&mini.update)mini.update(dt);
+ hud()}
+function hud(){const a=document.getElementById('h1'),b=document.getElementById('h2'),c=document.getElementById('h3');
+ b.textContent='위험 '+found.size+'/'+hz.length+(aedSeen?' · AED 위치 확인':'');
+ if(phase==='explore')a.textContent='안전 점검 '+Math.ceil(clock)+'초';else if(phase!=='intro')a.textContent='사고 후 '+clock.toFixed(1)+'초';
+ c.textContent=phase==='run'?'▶ '+victim.n+'에게 달려가세요':'';c.style.display=c.textContent?'':'none'}
+function draw(){g.clearRect(0,0,800,560);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){g.fillStyle=(x<9&&y<7)?'#d8dde6':(x>11&&y<6)?'#efe6d6':(x>10&&y>7)?'#c7ccd3':'#e4e7ec';g.fillRect(x*T,y*T,T,T)}
+ g.strokeStyle='rgba(0,0,0,.05)';for(let x=0;x<=W;x++){g.beginPath();g.moveTo(x*T,0);g.lineTo(x*T,560);g.stroke()}
+ for(const f of furn){g.fillStyle=f[4];rr(f[0]*T+3,f[1]*T+3,f[2]*T-6,f[3]*T-6,6)}
+ g.fillStyle='#4a5363';for(const w of walls)g.fillRect(w[0]*T,w[1]*T,w[2]*T,w[3]*T);
+ g.fillStyle='#2e9e5b';g.fillRect(1*T,13*T-6,T,6);lbl('비상구',2.3*T,12.7*T,'#2e9e5b');
+ lbl('사무실',4.5*T,1.6*T);lbl('탕비실',15*T,4.8*T);lbl('작업장',14.5*T,7.6*T);
+ // AED 보관함
+ g.fillStyle='#2bb24c';rr(info.x*T+8,info.y*T+6,24,26,4);g.fillStyle='#fff';g.font='bold 10px sans-serif';g.textAlign='center';g.fillText('AED',info.x*T+20,info.y*T+23);
+ for(const h of hz){const cx=(h.x+.5)*T,cy=(h.y+.5)*T;if(found.has(h.id)){g.fillStyle='#2e9e5b';g.beginPath();g.arc(cx,cy,9,0,7);g.fill();g.fillStyle='#fff';g.fillText('✓',cx,cy+4);continue}
+  g.fillStyle=h.col;if(h.id==='floor'){g.globalAlpha=.6;g.beginPath();g.ellipse(cx,cy,22,13,0,0,7);g.fill();g.globalAlpha=1}
+  else if(h.id==='cord'){g.strokeStyle=h.col;g.lineWidth=4;g.beginPath();g.moveTo(cx-18,cy+6);g.quadraticCurveTo(cx,cy-14,cx+18,cy+4);g.stroke();g.lineWidth=1}
+  else rr(cx-12,cy-12,24,24,5);
+  if(phase==='explore'&&dist(pl.x,pl.y,cx,cy)<2.2*T){g.strokeStyle='#ff0';g.lineWidth=2;g.beginPath();g.arc(cx,cy,20+3*Math.sin(performance.now()/150),0,7);g.stroke();g.lineWidth=1}}
+ for(const n of npcs)person(n.x,n.y,n.c,n.n,n===victim);
+ person(pl.x,pl.y,'#2f6fed','나');
+ if(phase==='run'){g.strokeStyle='rgba(217,72,72,.8)';g.setLineDash([8,6]);g.lineWidth=3;g.beginPath();g.moveTo(pl.x,pl.y);g.lineTo(victim.x,victim.y);g.stroke();g.setLineDash([]);g.lineWidth=1}
+ if(toastT>0){g.fillStyle='rgba(0,0,0,.78)';rr(40,486,720,46,10);g.fillStyle='#fff';g.font='15px sans-serif';g.textAlign='center';g.fillText(toastS.slice(0,60),400,507);if(toastS.length>60)g.fillText(toastS.slice(60,120),400,525)}
+ if(mini&&mini.draw)mini.draw()}
+function rr(x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function lbl(s,x,y,c){g.fillStyle=c||'#6b7482';g.font='bold 13px sans-serif';g.textAlign='center';g.fillText(s,x,y)}
+function person(x,y,c,n,down){g.save();g.translate(x,y);if(down)g.rotate(Math.PI/2);g.fillStyle='rgba(0,0,0,.15)';g.beginPath();g.ellipse(0,14,12,5,0,0,7);g.fill();
+ g.fillStyle=c;rr(-10,-4,20,18,7);g.fillStyle='#f3d2b3';g.beginPath();g.arc(0,-11,9,0,7);g.fill();g.fillStyle='#333';g.fillRect(-4,-13,2,2);g.fillRect(2,-13,2,2);g.restore();
+ g.fillStyle='#1d2330';g.font='11px sans-serif';g.textAlign='center';g.fillText(n,x,y+(down?28:30));if(down){g.fillStyle='#d94848';g.font='bold 18px sans-serif';g.fillText('!',x,y-24)}}
+// ---------- 사고 ----------
+function startIncident(){ACT.style.display='none';
+ const map={cord:'shock',pot:'burn'};let key=null;for(const k of ['cord','pot'])if(!found.has(k)){key=map[k];break}
+ if(!key)key=Math.random()<.5?'arrest':'choke';
+ inc=S[key];victim=npcs[inc.who];phase='popup';clock=0;
+ panel(`<h2>🚨 ${inc.title}</h2><p>${inc.intro}</p>${key==='shock'||key==='burn'?'<p><small>점검 때 고치지 못한 위험이 사고로 이어졌어요.</small></p>':'<p><small>심정지나 질식처럼 미리 막기 어려운 사고도 있어요. 그래서 대처법을 알아 두어야 해요.</small></p>'}<button class="opt go" onclick="hide();phase='run'">달려가기</button>`)}
+let stepI=0,cur=null;
+function showStep(){const s=inc.steps[stepI];if(!s)return finish();
+ if(s.mini){hide();startMini(s.mini);return}
+ cur=s;stepT=0;const o=s.o.map((x,i)=>[x,i]).sort(()=>Math.random()-.5);
+ panel(`<p><small>${inc.title} · ${stepI+1}/${inc.steps.length}</small></p><h2>${s.q}</h2><div class="bar"><i id="tb" style="width:100%"></i></div>`+o.map(([x,i])=>`<button class="opt" onclick="pick(${i})">${x[0]}</button>`).join(''));
+ tick()}
+function tick(){const b=document.getElementById('tb');if(!b||phase!=='steps')return;b.style.width=Math.max(0,100-stepT*10)+'%';if(stepT<10)requestAnimationFrame(tick)}
+function pick(i){const x=cur.o[i];if(stepT>10)score.late++;
+ if(x[1]){score.ok++;log.push(['ok',cur.q,x[2]])}else{score.no++;clock+=5;log.push(['no',cur.q,x[2]])}
+ panel(`<div class="fb ${x[1]?'ok':'no'}"><b>${x[1]?'좋아요!':'다시 생각해 봐요 (+5초)'}</b><br>${x[2]}</div>`+(x[1]?'':`<p><b>정답:</b> ${cur.o.find(z=>z[1])[0]}</p>`)+`<button class="opt go" onclick="stepI++;showStep()">다음</button>`)}
+// ---------- 미니게임: 가슴압박 ----------
+function startMini(kind){if(kind==='aed')return aedMini();
+ const need=30;let n=0,ts=[],flash=0;
+ panel(`<h2>가슴압박 ${kind==='cpr2'?'다시 시작':''} 30회</h2><p>가슴 한가운데(가슴뼈 아래쪽 절반)에 두 손을 겹치고, 팔을 곧게 펴서 <b>약 5cm 깊이</b>, <b>분당 100~120회</b> 속도로 눌러요.</p><p><small>스페이스바나 화면(파란 버튼)을 박자에 맞춰 누르세요. 아래 속도계가 피드백 장치처럼 알려 줘요.</small></p><button class="opt go" onclick="hide();mini.on=1">시작</button>`);
+ ACT.style.display='block';ACT.textContent='누르기';
+ mini={on:0,tap(){if(!this.on)return;const t=performance.now()/1000;ts.push(t);n++;flash=.12;if(n>=need)this.done()},
+ update(dt){if(flash>0)flash-=dt;if(this.on)clock+=dt},
+ bpm(){if(ts.length<3)return 0;const k=ts.slice(-6),d=(k[k.length-1]-k[0])/(k.length-1);return 60/d},
+ draw(){if(!this.on)return;g.fillStyle='rgba(20,24,33,.88)';g.fillRect(0,0,800,560);g.save();g.translate(400,250);
+  g.fillStyle='#f3d2b3';g.beginPath();g.ellipse(0,0,120,150,0,0,7);g.fill();
+  g.fillStyle='#2f6fed';g.globalAlpha=flash>0?1:.7;g.beginPath();g.arc(0,40,38-(flash>0?8:0),0,7);g.fill();g.globalAlpha=1;g.restore();
+  const b=this.bpm();g.font='bold 22px sans-serif';g.textAlign='center';g.fillStyle='#fff';g.fillText(n+' / '+need,400,70);
+  g.fillStyle='#39414f';g.fillRect(200,450,400,22);g.fillStyle='#2e9e5b';g.fillRect(200+400*(100-60)/100,450,400*20/100,22);
+  if(b){const x=200+400*Math.min(1,Math.max(0,(b-60)/100));g.fillStyle='#fff';g.fillRect(x-3,444,6,34)}
+  g.font='15px sans-serif';g.fillStyle='#ccc';g.fillText(b?Math.round(b)+'회/분 '+(b<100?'— 조금 더 빠르게':b>120?'— 조금 더 천천히':'— 좋아요'):'박자를 맞춰 누르세요',400,500)},
+ done(){this.on=0;const d=ts.slice(1).map((t,i)=>t-ts[i]),avg=60/(d.reduce((a,b)=>a+b,0)/d.length),good=d.filter(x=>{const r=60/x;return r>=100&&r<=120}).length/d.length;
+  mini=null;ACT.style.display='none';score.cpr=(score.cpr||[]).concat([[Math.round(avg),Math.round(good*100)]]);
+  const ok=avg>=100&&avg<=120;log.push([ok?'ok':'no','가슴압박 속도','평균 '+Math.round(avg)+'회/분, 알맞은 박자 '+Math.round(good*100)+'%. 목표는 분당 100~120회예요.']);
+  panel(`<div class="fb ${ok?'ok':'no'}"><b>평균 ${Math.round(avg)}회/분</b> · 알맞은 박자 ${Math.round(good*100)}%<br>${ok?'좋은 속도예요.':'목표는 분당 100~120회예요.'} 구급대가 올 때까지 멈추지 않고 이어 가는 게 중요해요.</div>${kind==='cpr'&&inc.steps[stepI+1]&&inc.steps[stepI+1].mini==='aed'?'<p>🏃 김 반장이 자동심장충격기를 가지고 도착했어요!</p>':''}<button class="opt go" onclick="stepI++;showStep()">다음</button>`)}};}
+// ---------- 미니게임: 자동심장충격기 ----------
+function aedMini(){let st=0,pads=[];const tgt=[[350,175],[478,292]];// 화면 기준: 환자의 오른쪽 빗장뼈 아래 / 왼쪽 젖꼭지 아래 옆구리
+ const steps=['전원 버튼을 누르세요','패드 2개를 붙이세요: 오른쪽 빗장뼈 아래, 왼쪽 젖꼭지 아래 옆구리','"분석 중입니다. 환자에게서 떨어지세요" — 떨어지기 버튼','"제세동이 필요합니다" — 모두 물러난 걸 확인하고 깜박이는 버튼을 누르세요'];
+ mini={click(x,y){
+  if(st===0){if(dist(x,y,640,380)<40){st=1}}
+  else if(st===1){pads.push([x,y]);if(pads.length===2){const e=Math.min(dist(pads[0][0],pads[0][1],tgt[0][0],tgt[0][1])+dist(pads[1][0],pads[1][1],tgt[1][0],tgt[1][1]),dist(pads[1][0],pads[1][1],tgt[0][0],tgt[0][1])+dist(pads[0][0],pads[0][1],tgt[1][0],tgt[1][1]));
+    const ok=e<120;log.push([ok?'ok':'no','패드 위치','오른쪽 빗장뼈 바로 아래, 왼쪽 젖꼭지 아래 옆구리(겨드랑이 중앙선)에 붙여요.'+(ok?'':' 이번엔 위치가 많이 벗어났어요.')]);if(!ok){score.no++;clock+=5}else score.ok++;st=2}}
+  else if(st===2){if(dist(x,y,640,380)<50)st=3}
+  else if(st===3){if(dist(x,y,640,380)<40){mini=null;log.push(['ok','자동심장충격기','충격 뒤에는 바로 가슴압박을 다시 시작해요.']);
+   panel(`<div class="fb ok"><b>충격 완료</b><br>바로 가슴압박을 다시 시작해요. 자동심장충격기는 2분마다 다시 분석해요. 구급대가 올 때까지 안내 음성을 따라요.</div><p><small>여성 환자는 속옷을 풀지 않고 위치만 옮긴 뒤 가슴조직을 피해 맨 피부에 붙여요(2025 지침).</small></p><button class="opt go" onclick="stepI++;showStep()">가슴압박 재개</button>`)}}},
+ update(dt){clock+=dt},
+ draw(){g.fillStyle='rgba(20,24,33,.92)';g.fillRect(0,0,800,560);g.fillStyle='#f3d2b3';g.beginPath();g.ellipse(400,260,120,160,0,0,7);g.fill();
+  g.strokeStyle='#d9b394';g.lineWidth=3;g.beginPath();g.moveTo(320,150);g.lineTo(390,165);g.moveTo(480,150);g.lineTo(410,165);g.stroke();g.lineWidth=1;
+  g.fillStyle='#c98f74';g.beginPath();g.arc(360,235,5,0,7);g.arc(440,235,5,0,7);g.fill();
+  g.font='12px sans-serif';g.fillStyle='#ccc';g.textAlign='center';g.fillText('(누워 있는 환자의 가슴 — 화면 왼쪽이 환자의 오른쪽)',400,445);
+  if(st===1){g.setLineDash([5,4]);g.strokeStyle='rgba(255,255,255,.6)';g.lineWidth=2;for(const t of tgt){g.strokeRect(t[0]-24,t[1]-18,48,36)}g.setLineDash([]);g.lineWidth=1;g.fillStyle='#ccc';g.fillText('패드에 그려진 위치 그림(점선)',400,470)}
+  for(const p of pads){g.fillStyle='#fff';rr(p[0]-22,p[1]-16,44,32,6);g.fillStyle='#d94848';g.fillText('⚡',p[0],p[1]+4)}
+  g.fillStyle='#2bb24c';rr(580,330,120,110,14);const blink=Math.sin(performance.now()/120)>0;
+  g.fillStyle=st===0?'#fff':st===3?(blink?'#ff8a00':'#a85a00'):'#1d6b31';g.beginPath();g.arc(640,380,st===2?0:26,0,7);g.fill();
+  if(st===2){g.fillStyle='#fff';rr(590,360,100,40,8);g.fillStyle='#1d2330';g.font='bold 14px sans-serif';g.fillText('떨어지기',640,385)}
+  g.fillStyle='#fff';g.font='bold 18px sans-serif';g.fillText('자동심장충격기',400,60);g.font='15px sans-serif';g.fillText(steps[st],400,90)}};}
+// ---------- 결과 ----------
+function finish(){phase='done';const tot=score.ok+score.no,acc=tot?score.ok/tot:0,haz=found.size/hz.length;
+ const pts=Math.round(acc*60+haz*30+(aedSeen?10:0)-Math.min(20,score.late*4));const grade=pts>=90?'S':pts>=75?'A':pts>=55?'B':'C';
+ panel(`<h2>결과: ${grade} (${pts}점)</h2><p>${inc.end}</p><p>위험 제거 ${found.size}/${hz.length} · AED 위치 ${aedSeen?'확인':'모름'} · 판단 ${score.ok}/${tot} · 사고 후 ${clock.toFixed(1)}초</p>
+ <h3>배운 점</h3>${log.map(l=>`<div class="fb ${l[0]==='ok'?'ok':'no'}"><b>${l[1]}</b><br>${l[2]}</div>`).join('')}
+ <p><small>이 게임은 교육용 참고 자료이며 의료 지침을 대신하지 않아요. 정확한 방법은 강사와 함께하는 실습 교육으로 익히세요(2025 지침 권고). 실제 상황에서는 바로 119에 신고하세요.</small></p>
+ <button class="opt go" onclick="location.reload()">다시 하기</button>`)}
+function panel(h){P.innerHTML=h;P.style.display='block'}function hide(){P.style.display='none'}
+panel(`<h2>골든타임 현장</h2><p>점심 직전, 작은 회사의 하루. <b>60초 동안</b> 사무실·탕비실·작업장을 돌아다니며 <b>위험 6곳</b>을 찾아 고치고, <b>자동심장충격기 위치</b>도 확인하세요.</p><p>그 다음, 사고가 일어나요. 고치지 못한 위험은 실제 사고로 이어질 수 있어요.</p><p><small>이동: 방향키/WASD 또는 화면 누르기 · 살피기: E/스페이스 또는 파란 버튼</small></p><p><small>교육용 참고 게임입니다. 실제 상황은 119.</small></p><button class="opt go" onclick="hide();phase='explore'">시작</button>`);
+requestAnimationFrame(loop);
+</script></body></html>
