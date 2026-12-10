@@ -12,9 +12,10 @@ function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeig
  S=Math.min(W,H*1.1);U=Math.max(S/400,0.9)} // U: size unit, never too small on phones
 addEventListener('resize',size);size();
 const RINGS=[.16,.27,.38];
+const PENALTY=5; // hitting a red meteor costs points instead of ending the run; game over only when score < PENALTY
 const THEMES=[['#ffb347','#7cf'],['#ff7ac6','#9f9'],['#7cf','#ffd84a'],['#b98cff','#7cf'],['#ff6b6b','#fff']];
 let st,best=+localStorage.getItem('oh_best')||0,paused=false;
-function reset(){st={mode:'title',t:0,ang:0,ring:1,dir:1,spin:1,score:0,level:1,items:[],spawn:0,parts:[],pops:[],shake:0,combo:0,shield:0,banner:0}}
+function reset(){st={mode:'title',t:0,ang:0,ring:1,dir:1,spin:1,score:0,level:1,items:[],spawn:0,parts:[],pops:[],shake:0,combo:0,shield:0,banner:0,inv:0}}
 reset();
 function press(){if(st.mode!=='play'){if(st.mode==='over'&&st.t-st.overAt<.5)return;reset();st.mode='play';st.banner=1.5;return}
  st.ring=(st.ring+st.dir+3)%3;if(st.ring===0||st.ring===2)st.dir*=-1;burst(pos(),'#7cf',6)}
@@ -35,12 +36,14 @@ function levelUp(){st.level++;st.banner=1.5;if(st.level>=4)st.spin*=-1;burst({x:
 function step(now){const dt=Math.min((now-last)/1000,1/20);last=now;if(paused){requestAnimationFrame(step);return}st.t+=dt;
  if(st.mode==='play'){const L=st.level;st.ang+=st.spin*(1.5+L*.18+st.score*.004)*dt;
   st.spawn-=dt;if(st.spawn<=0){spawn();st.spawn=Math.max(.4,1.15-L*.08)}
-  st.banner=Math.max(0,st.banner-dt);
+  st.banner=Math.max(0,st.banner-dt);st.inv=Math.max(0,st.inv-dt);
   const p=pos(),hit=Math.max(S*.05,22);
   for(const it of st.items){it.life-=dt;it.ang+=it.drift*dt;const q=ipos(it);
    if(Math.hypot(q.x-p.x,q.y-p.y)<hit){it.life=0;
     if(it.kind==='rock'){
-     if(st.shield){st.shield=0;st.combo=0;st.shake=.2;burst(q,'#9ef',20);pop(q,'SHIELD!','#9ef')}
+     if(st.inv>0){}
+     else if(st.shield){st.shield=0;st.combo=0;st.shake=.2;st.inv=1;burst(q,'#9ef',20);pop(q,'SHIELD!','#9ef')}
+     else if(st.score>=PENALTY){st.score-=PENALTY;st.combo=0;st.shake=.3;st.inv=1.2;burst(p,'#f55',18);pop(p,'-'+PENALTY,'#f55')}
      else{st.mode='over';st.overAt=st.t;st.shake=.4;burst(p,'#f55',30);if(st.score>best){best=st.score;localStorage.setItem('oh_best',best)}}}
     else if(it.kind==='shield'){st.shield=1;burst(q,'#9ef',16);pop(q,'+SHIELD','#9ef')}
     else{st.combo++;const mult=1+Math.floor(st.combo/5),base=it.kind==='gem'?5:1,g=base*mult;st.score+=g;
@@ -64,7 +67,7 @@ function draw(){const th=THEMES[(st.level-1)%THEMES.length];x.save();
   else if(it.kind==='shield'){x.strokeStyle='#9ef';x.lineWidth=3*U;x.beginPath();x.arc(q.x,q.y,R,0,6.28);x.stroke()}
   else{x.fillStyle='#ffd84a';x.save();x.translate(q.x,q.y);x.rotate(st.t*2);x.fillRect(-R*.75,-R*.75,R*1.5,R*1.5);x.restore()}
   x.globalAlpha=1}
- if(st.mode!=='over'){const p=pos();x.fillStyle=th[1];x.beginPath();x.arc(p.x,p.y,R,0,6.28);x.fill();
+ if(st.mode!=='over'&&!(st.inv>0&&Math.floor(st.t*10)%2)){const p=pos();x.fillStyle=th[1];x.beginPath();x.arc(p.x,p.y,R,0,6.28);x.fill();
   if(st.shield){x.strokeStyle='#9ef';x.lineWidth=2*U;x.beginPath();x.arc(p.x,p.y,R*1.7,0,6.28);x.stroke()}}
  for(const q of st.parts){x.globalAlpha=q.l/.6;x.fillStyle=q.col;x.fillRect(q.x-2,q.y-2,4,4)}x.globalAlpha=1;
  const fs=Math.max(18,S*.055);
@@ -73,7 +76,7 @@ function draw(){const th=THEMES[(st.level-1)%THEMES.length];x.save();
   if(st.combo>=5)txt('x'+(1+Math.floor(st.combo/5)),W-14,fs*.9,fs*.45,'#fd4','right');
   if(st.banner>0){x.globalAlpha=Math.min(1,st.banner);txt('LEVEL '+st.level,W/2,H*.5+S*.45>H?H*.85:H/2+S*.46,fs*.8,th[1]);x.globalAlpha=1}}
  if(st.mode==='title'){txt('ORBIT HOP',W/2,H*.16,fs*1.3,'#7cf');txt('Tap anywhere to hop rings',W/2,H*.84,fs*.55);
-  txt('⭐ +1   💎 +5   🛡 blocks 1 hit   🔴 avoid',W/2,H*.84+fs*.9,fs*.42,'#aaa');if(best)txt('Best '+best,W/2,H*.84+fs*1.8,fs*.5,'#fd4')}
+  txt('⭐ +1   💎 +5   🛡 blocks 1 hit   🔴 -5 points',W/2,H*.84+fs*.9,fs*.42,'#aaa');if(best)txt('Best '+best,W/2,H*.84+fs*1.8,fs*.5,'#fd4')}
  if(st.mode==='over'){txt('Score '+st.score,W/2,H*.2,fs);txt('Level '+st.level+'   Best '+best,W/2,H*.2+fs*1.1,fs*.6,'#fd4');txt('Tap to retry',W/2,H*.85,fs*.6)}
  x.restore()}
 requestAnimationFrame(step);
