@@ -62,6 +62,7 @@ def shipping_for(blueprint, pid, variant, country):
 # Benchmarks: long-selling flashcards praised at 300-350 gsm with matte laminate; glossy cardstock
 # drew "shows wear" complaints. Workbooks: thin paper ghosts; KDP baseline is 74-90 gsm.
 PAPER = {
+    "copywork": {"min_gsm": 90, "reject": ["gloss", "coated", "laminat"], "prefer": ["uncoated", "cream", "ivory"]},
     "cards":    {"min_gsm": 300, "reject": ["gloss"], "prefer": ["matte", "laminat"]},
     "workbook": {"min_gsm": 90,  "reject": ["gloss", "coated"], "prefer": ["uncoated"]},
     "poster":   {"min_gsm": 170, "reject": ["gloss"], "prefer": ["matte"]},
