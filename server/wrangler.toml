@@ -1,0 +1,11 @@
+name = "orbit-hop-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://prochallengers.github.io"
+
+# KV namespace id is filled in by the deploy workflow (secret CF_KV_ID).
+[[kv_namespaces]]
+binding = "PLAYS"
+id = "__KV_ID__"

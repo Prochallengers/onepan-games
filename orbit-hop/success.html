@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit Hop · 결제 확인</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#0b0e1a;color:#eee;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center}a{color:#9cf}</style></head>
+<body><main><h2 id="t">결제를 확인하는 중입니다…</h2><p><a href="./">게임으로 돌아가기</a></p></main>
+<script>
+const API='';
+(async()=>{const q=new URLSearchParams(location.search),t=document.getElementById('t');
+ try{const r=await fetch(API+'/api/confirm',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({paymentKey:q.get('paymentKey'),orderId:q.get('orderId'),amount:Number(q.get('amount'))})});
+  const j=await r.json();
+  t.textContent=j.ok?(j.already?'이미 충전된 결제입니다.':j.added+'회가 충전되었습니다!'):'결제 확인에 실패했습니다 ('+(j.detail||j.error)+'). 결제는 승인되지 않았습니다.';
+  if(j.ok)setTimeout(()=>location.href='./',2500)}catch(e){t.textContent='서버에 연결하지 못했습니다. 잠시 후 이 페이지를 새로고침해 주세요.'}})();
+</script></body></html>

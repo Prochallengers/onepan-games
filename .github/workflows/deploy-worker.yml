@@ -1,0 +1,24 @@
+name: Deploy play-count server
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['server/**']
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill KV id
+        run: sed -i "s/__KV_ID__/${{ secrets.CF_KV_ID }}/" server/wrangler.toml
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: server
+          secrets: |
+            TOSS_SECRET_KEY
+            TOKEN_SECRET
+        env:
+          TOSS_SECRET_KEY: ${{ secrets.TOSS_SECRET_KEY }}
+          TOKEN_SECRET: ${{ secrets.TOKEN_SECRET }}

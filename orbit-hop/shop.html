@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit Hop · 플레이 충전</title>
+<script src="https://js.tosspayments.com/v2/standard"></script>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#0b0e1a;color:#eee}main{max-width:520px;margin:0 auto;padding:20px}
+h1{color:#7cf;font-size:22px}.p{display:flex;gap:10px}.p button{flex:1;padding:14px;border-radius:12px;border:2px solid #334;background:#1a2036;color:#fff;font-size:16px}
+.p button.on{border-color:#fd4}#pay{width:100%;margin-top:14px;padding:16px;border:0;border-radius:12px;background:#fd4;color:#000;font-size:18px;font-weight:700}
+#methods,#agree{background:#fff;border-radius:12px;margin-top:14px}a{color:#9cf}.n{color:#99a;font-size:13px;line-height:1.5}</style></head>
+<body><main>
+<h1>플레이 횟수 충전</h1>
+<div class="p"><button data-p="p10" class="on">10회<br>1,000원</button><button data-p="p40">40회<br>3,000원</button></div>
+<div id="methods"></div><div id="agree"></div>
+<button id="pay" disabled>결제하기</button>
+<p class="n">무료 횟수는 30분마다 1회씩, 최대 5회까지 서버 시간 기준으로 충전됩니다. 구매한 횟수는 이 기기·브라우저에 저장된 계정에 더해집니다.<br><a href="./">게임으로 돌아가기</a></p>
+<p class="n" id="msg"></p>
+</main>
+<script>
+const API='';                 // Worker URL (same value as in index.html)
+const TOSS_CLIENT_KEY='';     // 토스페이먼츠 결제위젯 클라이언트 키
+const PRICES={p10:1000,p40:3000};let product='p10',widgets=null;
+const msg=t=>document.getElementById('msg').textContent=t;
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{document.querySelectorAll('[data-p]').forEach(x=>x.classList.remove('on'));b.classList.add('on');product=b.dataset.p;
+ if(widgets)await widgets.setAmount({currency:'KRW',value:PRICES[product]})});
+(async()=>{
+ if(!API||!TOSS_CLIENT_KEY){msg('결제 준비 중입니다.');return}
+ const tp=TossPayments(TOSS_CLIENT_KEY);widgets=tp.widgets({customerKey:TossPayments.ANONYMOUS});
+ await widgets.setAmount({currency:'KRW',value:PRICES[product]});
+ await Promise.all([widgets.renderPaymentMethods({selector:'#methods'}),widgets.renderAgreement({selector:'#agree'})]);
+ const pay=document.getElementById('pay');pay.disabled=false;
+ pay.onclick=async()=>{try{
+  const r=await fetch(API+'/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:localStorage.getItem('oh_tok'),product})});
+  const o=await r.json();if(!o.orderId){msg('주문 생성 실패: 게임을 한 번 연 뒤 다시 시도해 주세요.');return}
+  await widgets.requestPayment({orderId:o.orderId,orderName:o.orderName,
+   successUrl:location.href.replace(/shop\.html.*$/,'success.html'),failUrl:location.href.replace(/shop\.html.*$/,'shop.html?fail=1')});
+ }catch(e){msg('결제가 취소되었거나 실패했습니다.')}};
+ if(location.search.includes('fail'))msg('결제가 완료되지 않았습니다.');
+})();
+</script></body></html>
