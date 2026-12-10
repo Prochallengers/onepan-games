@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sample Restaurant · Multilingual Menu</title>
+<style>
+:root{--bg:#faf7f2;--ink:#222;--muted:#777;--accent:#c0392b;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR","Noto Sans JP","Noto Sans SC",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:20px 16px 8px;text-align:center}h1{margin:0;font-size:22px}.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.langs{display:flex;gap:6px;justify-content:center;padding:10px;position:sticky;top:0;background:var(--bg);z-index:2}
+.langs button{border:1px solid #ccc;background:#fff;border-radius:20px;padding:6px 12px;font-size:14px}
+.langs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+main{max-width:560px;margin:0 auto;padding:0 12px 40px}h2{font-size:16px;margin:22px 4px 8px;color:var(--accent)}
+.item{background:var(--card);border-radius:12px;padding:14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.name{font-weight:700;font-size:16px}.price{font-weight:700;white-space:nowrap}
+.ko{color:var(--muted);font-size:13px;margin-top:2px}.desc{font-size:14px;margin-top:6px;line-height:1.45}
+.tags{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}.tag{font-size:12px;background:#f1ece4;border-radius:6px;padding:2px 8px}
+.show{margin-top:8px;font-size:13px;color:var(--accent);border:1px dashed var(--accent);border-radius:8px;padding:6px;text-align:center}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:16px}
+</style></head><body>
+<header><h1 id="title"></h1><div class="sub" id="info"></div></header>
+<div class="langs" id="langs"></div>
+<main id="menu"></main>
+<footer id="foot"></footer>
+<script>
+// ===== 매장별로 이 부분만 바꾸면 됩니다 =====
+const STORE={
+ title:{ko:"샘플 순두부집",en:"Sample Tofu House",ja:"サンプル純豆腐店",zh:"样品嫩豆腐店"},
+ info:{ko:"영업 11:00–21:00 · 카드 결제 가능",en:"Open 11:00–21:00 · Cards accepted",ja:"営業 11:00–21:00 · カード可",zh:"营业 11:00–21:00 · 可刷卡"},
+ sections:[
+  {name:{ko:"식사",en:"Meals",ja:"お食事",zh:"主食"},items:[
+   {ko:"해물순두부찌개",price:11000,spicy:2,allergens:["shellfish","soy"],
+    name:{en:"Seafood Soft Tofu Stew",ja:"海鮮スンドゥブチゲ",zh:"海鲜嫩豆腐汤"},
+    desc:{en:"Silky tofu, clams and shrimp in a red pepper broth. Served with rice.",ja:"なめらかな豆腐とアサリ・エビの辛いスープ。ご飯付き。",zh:"嫩豆腐配蛤蜊和虾的辣汤，附米饭。"}},
+   {ko:"하얀순두부찌개",price:10000,spicy:0,allergens:["soy"],
+    name:{en:"Mild White Tofu Stew",ja:"白いスンドゥブ（辛くない）",zh:"白嫩豆腐汤（不辣）"},
+    desc:{en:"Not spicy. Clear, gentle broth — good for kids.",ja:"辛くない澄んだスープ。お子様にも。",zh:"不辣的清汤，适合儿童。"}},
+   {ko:"제육볶음 정식",price:12000,spicy:2,allergens:["pork","soy","wheat"],
+    name:{en:"Spicy Stir-fried Pork Set",ja:"豚肉の辛炒め定食",zh:"辣炒猪肉套餐"},
+    desc:{en:"Pork stir-fried in gochujang sauce, with rice and side dishes.",ja:"コチュジャンで炒めた豚肉。ご飯・おかず付き。",zh:"韩式辣酱炒猪肉，配米饭和小菜。"}}]},
+  {name:{ko:"음료",en:"Drinks",ja:"ドリンク",zh:"饮品"},items:[
+   {ko:"식혜",price:3000,spicy:0,allergens:[],
+    name:{en:"Sikhye (sweet rice drink)",ja:"シッケ（甘い米飲料）",zh:"甜米露"},
+    desc:{en:"Traditional chilled sweet rice punch.",ja:"冷たい伝統的な米の甘い飲み物。",zh:"传统冰镇米饮。"}}]}
+ ]};
+// ==========================================
+const L={ko:"한국어",en:"English",ja:"日本語",zh:"中文"};
+const SP={0:{en:"Not spicy",ja:"辛くない",zh:"不辣",ko:"안 매움"},1:{en:"Mild",ja:"少し辛い",zh:"微辣",ko:"조금 매움"},2:{en:"Spicy 🌶🌶",ja:"辛い 🌶🌶",zh:"辣 🌶🌶",ko:"매움 🌶🌶"},3:{en:"Very spicy 🌶🌶🌶",ja:"とても辛い 🌶🌶🌶",zh:"很辣 🌶🌶🌶",ko:"아주 매움 🌶🌶🌶"}};
+const AL={shellfish:{en:"Shellfish",ja:"甲殻類・貝",zh:"贝类",ko:"갑각류·조개"},soy:{en:"Soy",ja:"大豆",zh:"大豆",ko:"대두"},pork:{en:"Pork",ja:"豚肉",zh:"猪肉",ko:"돼지고기"},wheat:{en:"Wheat",ja:"小麦",zh:"小麦",ko:"밀"}};
+const SHOW={en:"Show this to staff:",ja:"店員にこの画面を見せてください：",zh:"请把此画面给店员看：",ko:""};
+let lang=(navigator.language||"en").slice(0,2);if(!L[lang])lang="en";
+function t(o){return o[lang]||o.en||o.ko}
+function render(){
+ document.documentElement.lang=lang;
+ title.textContent=t(STORE.title);info.textContent=t(STORE.info);
+ langs.innerHTML=Object.keys(L).map(k=>`<button class="${k==lang?"on":""}" onclick="lang='${k}';render()">${L[k]}</button>`).join("");
+ menu.innerHTML=STORE.sections.map(s=>`<h2>${t(s.name)}</h2>`+s.items.map(i=>{
+  const nm=lang=="ko"?i.ko:t(i.name);
+  return `<div class="item"><div class="row"><div class="name">${nm}</div><div class="price">₩${i.price.toLocaleString()}</div></div>
+  ${lang!="ko"?`<div class="ko">${i.ko}</div>`:""}
+  ${lang!="ko"?`<div class="desc">${t(i.desc)}</div>`:""}
+  <div class="tags"><span class="tag">${t(SP[i.spicy])}</span>${i.allergens.map(a=>`<span class="tag">⚠ ${t(AL[a])}</span>`).join("")}</div>
+  ${lang!="ko"?`<div class="show">${t(SHOW)} <b>${i.ko}</b></div>`:""}</div>`}).join("")).join("");
+ foot.textContent=lang=="ko"?"외국어 메뉴는 참고용입니다.":"Prices include VAT.";
+}
+render();
+</script></body></html>
