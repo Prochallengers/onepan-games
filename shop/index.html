@@ -24,8 +24,8 @@ h1{font-size:22px}.c{background:#fff;border-radius:12px;padding:16px;margin:12px
 </main>
 <script>
 // 사용자가 직접 채우는 값 (비어 있으면 '준비 중'으로 표시)
-const BANK='';      // 예: '○○은행 123-456-789012 (예금주 ○○○)'
-const EMAIL='';     // 주문 받을 이메일
+const BANK='국민은행 539102-01-154400';      // 예: '○○은행 123-456-789012 (예금주 ○○○)'
+const EMAIL='everyday.with.prochallenger@gmail.com';     // 주문 받을 이메일
 const BIZ='';       // 상호 · 대표자 · 사업자등록번호 (전자상거래 표시용)
 document.getElementById('acct').innerHTML=BANK&&EMAIL?('<b>입금 계좌</b> '+BANK+'<br><b>주문 이메일</b> <a href="mailto:'+EMAIL+'">'+EMAIL+'</a>'):'<b>주문 접수 준비 중입니다.</b>';
 document.getElementById('biz').textContent=BIZ;
