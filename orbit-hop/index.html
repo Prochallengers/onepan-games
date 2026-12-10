@@ -5,6 +5,12 @@
 <style>html,body{margin:0;height:100%;background:#0b0e1a;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}canvas{display:block;width:100vw;height:100vh}</style>
 </head><body><canvas id="c"></canvas>
 <script>
+// Optional CrazyGames SDK hooks: no-ops when the SDK script is not present (public site build).
+const CG={on:false,play:false,g(){return this.on&&window.CrazyGames&&window.CrazyGames.SDK&&window.CrazyGames.SDK.game},
+ call(m){try{const g=this.g();if(g)g[m]()}catch(e){}},
+ start(){if(!this.play){this.play=true;this.call('gameplayStart')}},stop(){if(this.play){this.play=false;this.call('gameplayStop')}}};
+(async()=>{if(!(window.CrazyGames&&window.CrazyGames.SDK))return;
+ try{await Promise.race([window.CrazyGames.SDK.init(),new Promise((_,r)=>setTimeout(()=>r('timeout'),4000))]);CG.on=true;CG.call('loadingStart');CG.call('loadingStop')}catch(e){}})();
 // Orbit Hop v2 — one-button arcade. Tap anywhere / click / Space to hop between rings.
 const c=document.getElementById('c'),x=c.getContext('2d');
 let W,H,S,U;
@@ -19,15 +25,15 @@ function reset(){st={mode:'title',t:0,ang:0,ring:1,dir:1,spin:1,score:0,level:1,
 reset();
 function btn(){const b=Math.max(48,S*.12);return{b,px:W-b-8,py:8,sx:8,sy:H-b-8}}
 function inR(e,x0,y0,b){return e&&e.clientX>=x0&&e.clientX<=x0+b&&e.clientY>=y0&&e.clientY<=y0+b*(x0===8&&y0>H/2?1:1)}
-function start(lv){reset();st.mode='play';st.level=lv;st.score=(lv-1)*15;st.banner=1.5;if(lv>=4&&lv%2==0)st.spin=-1}
+function start(lv){CG.start();reset();st.mode='play';st.level=lv;st.score=(lv-1)*15;st.banner=1.5;if(lv>=4&&lv%2==0)st.spin=-1}
 function press(e){const B=btn();
  if(st.mode!=='play'){if(st.mode==='over'&&st.t-st.overAt<.5)return;
   if(maxLv>1&&e&&e.clientX<=8+B.b*2.6&&e.clientY>=B.sy)start(1);else start(maxLv);return}
- if(userPaused){userPaused=false;last=performance.now();return}
- if(inR(e,B.px,B.py,B.b)){userPaused=true;return}
+ if(userPaused){userPaused=false;CG.start();last=performance.now();return}
+ if(inR(e,B.px,B.py,B.b)){userPaused=true;CG.stop();return}
  st.ring=(st.ring+st.dir+3)%3;if(st.ring===0||st.ring===2)st.dir*=-1;burst(pos(),'#7cf',6)}
 addEventListener('pointerdown',e=>{e.preventDefault();press(e)},{passive:false});
-addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();press()}if((e.code==='KeyP'||e.code==='Escape')&&st.mode==='play'){userPaused=!userPaused;last=performance.now()}});
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();press()}if((e.code==='KeyP'||e.code==='Escape')&&st.mode==='play'){userPaused=!userPaused;userPaused?CG.stop():CG.start();last=performance.now()}});
 document.addEventListener('visibilitychange',()=>{paused=document.hidden;last=performance.now()});
 function pos(){const r=RINGS[st.ring]*S;return{x:W/2+Math.cos(st.ang)*r,y:H/2+Math.sin(st.ang)*r}}
 function ipos(it){const r=RINGS[it.ring]*S;return{x:W/2+Math.cos(it.ang)*r,y:H/2+Math.sin(it.ang)*r}}
@@ -51,7 +57,7 @@ function step(now){const dt=Math.min((now-last)/1000,1/20);last=now;if(paused||u
      if(st.inv>0){}
      else if(st.shield){st.shield=0;st.combo=0;st.shake=.2;st.inv=1;burst(q,'#9ef',20);pop(q,'SHIELD!','#9ef')}
      else if(st.score>=PENALTY){st.score-=PENALTY;st.combo=0;st.shake=.3;st.inv=1.2;burst(p,'#f55',18);pop(p,'-'+PENALTY,'#f55')}
-     else{st.mode='over';st.overAt=st.t;st.shake=.4;burst(p,'#f55',30);if(st.score>best){best=st.score;localStorage.setItem('oh_best',best)}}}
+     else{st.mode='over';CG.stop();st.overAt=st.t;st.shake=.4;burst(p,'#f55',30);if(st.score>best){best=st.score;localStorage.setItem('oh_best',best)}}}
     else if(it.kind==='shield'){st.shield=1;burst(q,'#9ef',16);pop(q,'+SHIELD','#9ef')}
     else{st.combo++;const mult=1+Math.floor(st.combo/5),base=it.kind==='gem'?5:1,g=base*mult;st.score+=g;
      burst(q,it.kind==='gem'?'#f6f':'#fd4',it.kind==='gem'?24:14);pop(q,'+'+g+(mult>1?'  x'+mult:''),it.kind==='gem'?'#f6f':'#fd4');
