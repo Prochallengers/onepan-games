@@ -9,7 +9,7 @@ Secrets come from environment variables only (never commit them):
 DRY_RUN=1 (default) never creates or pays for an order.
 Buyer data: name/address are used only to place the order and are not stored.
 """
-import json, os, time, urllib.request, urllib.error
+import re, json, os, time, urllib.request, urllib.error
 
 API = "https://api.printify.com/v1"
 TOKEN = os.environ.get("PRINTIFY_TOKEN", "")
@@ -58,10 +58,31 @@ def shipping_for(blueprint, pid, variant, country):
     if not best: return None
     return best["first_item"]["cost"] / 100, handling
 
-def rank(candidates, country, stats):
-    """candidates: [{provider_id, blueprint_id, product_id, variant_id, cost_cents, transit_days}]"""
+# ---------- paper requirements per product kind (see PAPER.md for sources) ----------
+# Benchmarks: long-selling flashcards praised at 300-350 gsm with matte laminate; glossy cardstock
+# drew "shows wear" complaints. Workbooks: thin paper ghosts; KDP baseline is 74-90 gsm.
+PAPER = {
+    "cards":    {"min_gsm": 300, "reject": ["gloss"], "prefer": ["matte", "laminat"]},
+    "workbook": {"min_gsm": 90,  "reject": ["gloss", "coated"], "prefer": ["uncoated"]},
+    "poster":   {"min_gsm": 170, "reject": ["gloss"], "prefer": ["matte"]},
+}
+def paper_ok(kind, text):
+    """text: blueprint/variant title+description. Unknown gsm passes but is flagged for a manual check."""
+    req = PAPER.get(kind)
+    if not req: return True, ""
+    t = (text or "").lower()
+    if any(w in t and "un" + w not in t for w in req["reject"]): return False, "rejected finish"
+    m = re.findall(r"(\d{2,3})\s*gsm", t)
+    if m and max(map(int, m)) < req["min_gsm"]: return False, "too thin"
+    return True, "" if m else "gsm unknown - check sample"
+
+def rank(candidates, country, stats, kind=None):
+    """candidates: [{provider_id, blueprint_id, product_id, variant_id, cost_cents, transit_days, paper_text}]"""
     out = []
     for c in candidates:
+        ok, note = paper_ok(kind, c.get("paper_text", ""))
+        if not ok: continue
+        if note: c = dict(c, paper_note=note)
         try: sh = shipping_for(c["blueprint_id"], c["provider_id"], c["catalog_variant_id"], country)
         except urllib.error.HTTPError: sh = None
         if not sh: continue
