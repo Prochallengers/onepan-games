@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>조 편성·자리 배치 — 무작위·조건 배치 (무료)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#f4f5f7;color:#1f2a44}
+header{background:#1f2a44;color:#fff;padding:14px 18px}header b{font-size:18px}header small{opacity:.75;margin-left:8px}
+main{max-width:980px;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+.box{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+h3{margin:0 0 8px;font-size:16px}textarea{width:100%;border:1px solid #ccd;border-radius:10px;padding:10px;font-size:14px;font-family:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{border:1px solid #ccd;border-radius:20px;padding:5px 11px;font-size:13px;cursor:pointer;background:#fff;user-select:none}
+.chip.in{background:#2e9e5b;color:#fff;border-color:#2e9e5b}.chip.out{background:#c0392b;color:#fff;border-color:#c0392b;text-decoration:line-through}
+.seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;border:1px solid #ccd;background:#fff;border-radius:10px;padding:9px;font-size:14px;cursor:pointer}.seg button.on{background:#1f2a44;color:#fff}
+.go{width:100%;border:0;border-radius:12px;padding:13px;background:#2f6fed;color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:8px}
+.sm{border:0;border-radius:10px;padding:8px 12px;background:#e9edf5;cursor:pointer;font-size:13px;margin:4px 4px 0 0}
+.grp{border:1px solid #e3e6eb;border-radius:12px;padding:10px;margin:8px 0}.grp b{display:block;margin-bottom:4px}.grp span{display:inline-block;background:#eef1f6;border-radius:8px;padding:3px 8px;margin:2px;font-size:14px}
+.warn{color:#a3261b;font-size:13px}.note{color:#667;font-size:12.5px;line-height:1.5}label{font-size:14px}input[type=number]{width:70px;padding:6px;border:1px solid #ccd;border-radius:8px}
+@media print{header,.box:first-child,.noprint{display:none}main{display:block}.box{box-shadow:none}}
+</style></head><body>
+<header><b>조 편성·자리 배치</b><small>무작위로, 또는 조건을 골라서</small></header>
+<main>
+<section class="box">
+<h3>1. 사람 목록</h3>
+<p class="note">한 줄에 한 사람: <b>이름, 특징</b> (특징은 띄어 쓰기로 여러 개. 예: 남 청년 운전)<br>이름 대신 번호를 써도 됩니다. 적은 내용은 이 브라우저 안에서만 쓰이고 어디에도 전송·저장되지 않습니다.</p>
+<textarea id="ppl" rows="11">김하늘, 여 청년 반주
+이바다, 남 청년 운전
+박들, 여 장년
+최산, 남 장년 운전
+정별, 여 청년
+강솔, 남 청년
+윤빛, 여 장년 반주
+한결, 남 장년 쉼
+서나래, 여 청년 운전
+오누리, 남 청년</textarea>
+<h3 style="margin-top:12px">2. 조건 고르기 <small class="note">(누르면 포함 → 빼기 → 상관없음)</small></h3>
+<div class="chips" id="tags"></div>
+<div class="note" id="cnt"></div>
+<h3 style="margin-top:12px">3. 방식</h3>
+<div class="seg"><button id="mG" class="on" onclick="setMode('g')">조 나누기</button><button id="mS" onclick="setMode('s')">자리 채우기</button></div>
+<div id="optG"><label>조 개수 <input type="number" id="ng" value="3" min="1" max="50"></label>
+<label style="margin-left:10px"><input type="checkbox" id="bal" checked> 고르게 섞기:</label>
+<select id="balTag"></select>
+<p class="note">고르게 섞기는 고른 특징(예: 남/여, 청년/장년)을 가진 사람이 한 조에 몰리지 않게 번갈아 나눕니다.</p></div>
+<div id="optS" style="display:none"><p class="note">한 줄에 한 자리: <b>자리 이름, 인원, 필요한 특징(선택)</b></p>
+<textarea id="slots" rows="5">주차 안내, 2, 운전
+반주, 1, 반주
+식당 배식, 3
+안내, 2</textarea>
+<p class="note">필요한 특징이 있는 자리부터 채우고, 한 사람은 한 자리만 맡습니다.</p></div>
+<button class="go" onclick="run(true)">🎲 배치하기</button>
+</section>
+<section class="box">
+<h3>결과 <span class="note" id="seed"></span></h3>
+<div id="out"><p class="note">왼쪽에서 [배치하기]를 누르세요.</p></div>
+<div class="noprint"><button class="sm" onclick="run(true)">다시 섞기</button><button class="sm" onclick="copyOut()">결과 복사</button><button class="sm" onclick="print()">인쇄</button><br><label class="note">뽑기 번호로 다시 만들기 <input type="number" id="sd" placeholder="번호"></label><button class="sm" onclick="if($('sd').value){seed=+$('sd').value;run(false)}">확인</button></div>
+<p class="note" style="margin-top:12px">뽑기 번호를 적어 두면 같은 목록·조건에서 같은 결과를 다시 만들 수 있습니다(공정성 확인용). 같은 사람에게 일이 몰리지 않게 「봉사 배정·교대표」의 쉼 권장도 함께 보세요.<br>© 2026 Onepan · 교회 문서 키트 무료 도구</p>
+</section>
+</main>
+<script>
+let mode='g',state={},seed=0,last='';
+const $=i=>document.getElementById(i);
+function people(){return $('ppl').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [n,...r]=l.split(',');return{n:n.trim(),t:(r.join(',')||'').trim().split(/\s+/).filter(Boolean)}}).filter(p=>p.n)}
+function drawTags(){const ts=[...new Set(people().flatMap(p=>p.t))];
+ $('tags').innerHTML=ts.map(t=>`<span class="chip ${state[t]||''}" onclick="cyc('${t}')">${t}</span>`).join('')||'<span class="note">특징을 적으면 여기 나타나요.</span>';
+ $('balTag').innerHTML=ts.map(t=>`<option>${t}</option>`).join('');cnt()}
+function cyc(t){state[t]=state[t]==='in'?'out':state[t]==='out'?'':'in';drawTags()}
+function pass(p){for(const[t,v] of Object.entries(state)){if(v==='in'&&!p.t.includes(t))return false;if(v==='out'&&p.t.includes(t))return false}return true}
+function cnt(){const a=people(),f=a.filter(pass);$('cnt').textContent=`전체 ${a.length}명 중 조건에 맞는 사람 ${f.length}명`}
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(a,r){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function setMode(m){mode=m;$('mG').className=m==='g'?'on':'';$('mS').className=m==='s'?'on':'';$('optG').style.display=m==='g'?'':'none';$('optS').style.display=m==='s'?'':'none'}
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function run(newSeed){if(newSeed)seed=Math.floor(Math.random()*90000)+10000;const r=rng(seed);
+ const f=shuffle(people().filter(pass),r);let html='',txt='';
+ if(!f.length){$('out').innerHTML='<p class="warn">조건에 맞는 사람이 없어요.</p>';return}
+ if(mode==='g'){const n=Math.max(1,Math.min(+$('ng').value||1,f.length));let order=f;
+  if($('bal').checked&&$('balTag').value){const t=$('balTag').value;order=f.filter(p=>p.t.includes(t)).concat(f.filter(p=>!p.t.includes(t)))}
+  const G=Array.from({length:n},()=>[]);order.forEach((p,i)=>{const round=Math.floor(i/n),k=i%n;G[round%2?n-1-k:k].push(p)});
+  G.forEach((g,i)=>{html+=`<div class="grp"><b>${i+1}조 (${g.length}명)</b>${g.map(p=>`<span>${esc(p.n)}</span>`).join('')}</div>`;txt+=`${i+1}조: ${g.map(p=>p.n).join(', ')}\n`})}
+ else{const S=$('slots').value.split('\n').map(l=>l.split(',').map(x=>x.trim())).filter(x=>x[0]).map(x=>({n:x[0],k:Math.max(1,parseInt(x[1])||1),need:x[2]||''}));
+  S.sort((a,b)=>(b.need?1:0)-(a.need?1:0));let pool=f.slice(),miss=[];
+  for(const s of S){s.who=[];for(let i=0;i<s.k;i++){const j=pool.findIndex(p=>!s.need||p.t.includes(s.need));if(j<0){miss.push(s.n+(s.need?` (${s.need} 필요)`:''));break}s.who.push(pool.splice(j,1)[0])}}
+  const orig=$('slots').value.split('\n').map(l=>l.split(',')[0].trim()).filter(Boolean);S.sort((a,b)=>orig.indexOf(a.n)-orig.indexOf(b.n));
+  for(const s of S){html+=`<div class="grp"><b>${esc(s.n)} ${s.who.length}/${s.k}${s.need?` · ${esc(s.need)}`:''}</b>${s.who.map(p=>`<span>${esc(p.n)}</span>`).join('')||'<span class="warn">빈자리</span>'}</div>`;txt+=`${s.n}: ${s.who.map(p=>p.n).join(', ')||'(빈자리)'}\n`}
+  if(miss.length)html+=`<p class="warn">사람이 모자란 자리: ${miss.map(esc).join(', ')} — 담당자가 직접 부탁해 주세요.</p>`;
+  if(pool.length)html+=`<p class="note">이번에 자리가 없는 분: ${pool.map(p=>esc(p.n)).join(', ')}</p>`}
+ $('out').innerHTML=html;$('seed').textContent='뽑기 번호 '+seed;last=txt}
+function copyOut(){if(last)navigator.clipboard.writeText(last).then(()=>alert('복사했어요'))}
+$('ppl').addEventListener('input',drawTags);drawTags();
+</script></body></html>
