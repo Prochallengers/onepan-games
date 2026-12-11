@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>교회 서식함 — 화면 시제품</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#f4f5f7;color:#1f2a44}
+header{background:#1f2a44;color:#fff;padding:14px 18px;display:flex;align-items:center;gap:12px}header b{font-size:18px}header small{opacity:.7}
+.proto{background:#fff3cd;color:#6b5200;font-size:13px;padding:6px 18px}
+main{max-width:860px;margin:0 auto;padding:16px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.tab{border:0;border-radius:14px;padding:14px 6px;font-size:17px;font-weight:700;background:#fff;color:#1f2a44;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.tab span{display:block;font-size:12px;font-weight:400;color:#667;margin-top:4px}.tab.on{outline:3px solid var(--c)}
+input[type=search]{width:100%;padding:12px 14px;border:1px solid #ccd;border-radius:12px;font-size:16px;margin-bottom:12px}
+.card{background:#fff;border-radius:14px;padding:14px;margin:8px 0;display:flex;align-items:center;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,.06);border-left:6px solid var(--c)}
+.card div{flex:1}.card b{font-size:16px}.card p{margin:3px 0 0;color:#667;font-size:13px}
+.btn{border:0;border-radius:10px;padding:9px 12px;font-size:14px;cursor:pointer;background:#e9edf5;color:#1f2a44;white-space:nowrap}.btn.p{background:#2f6fed;color:#fff}
+.up{background:#fff;border:2px dashed #9aa7c7;border-radius:16px;padding:22px;text-align:center;margin-bottom:12px}
+.st{display:inline-block;font-size:12px;border-radius:8px;padding:2px 8px;margin-left:6px}.todo{background:#fde8e6;color:#a3261b}.done{background:#e4f6e8;color:#1d6b31}
+.chips{display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap}.chip{border:1px solid #ccd;background:#fff;border-radius:20px;padding:6px 12px;font-size:13px;cursor:pointer}.chip.on{background:#1f2a44;color:#fff}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1f2a44;color:#fff;padding:10px 16px;border-radius:12px;display:none;font-size:14px}
+</style></head><body>
+<header><b>교회 서식함</b><small>찾고, 인쇄하고, 찍어서 올리기</small></header>
+<div class="proto">화면 구성 시제품입니다. 버튼은 실제로 인쇄·저장하지 않으며, 보관함의 항목은 예시입니다.</div>
+<main>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+</main><div id="toast"></div>
+<script>
+const CAT=[
+ {k:'people',n:'사람',d:'봉사·사역자',c:'#3fa36b'},
+ {k:'money',n:'헌금',d:'입력·영수증',c:'#e8a33d'},
+ {k:'ops',n:'운영',d:'재정·회의·규칙',c:'#2f6fed'},
+ {k:'box',n:'보관함',d:'올린 사진',c:'#8e6cc9'}];
+const F=[
+ ['people','봉사자 약정서','봉사 시작 전 함께 적는 한 장',0],['people','봉사 배정·교대표','이번 달 누가 언제, 몰리면 쉼 권장',0],
+ ['people','봉사 맞추기','하고 싶은 일과 되는 때',0],['people','근무·봉사 기록지','찍어서 올리면 자동으로 읽어요',1],
+ ['people','사역자 처우(점검·협의)','현황 점검과 협의 메모',0],['people','사례비 기록','지급할 때마다 한 줄',0],['people','역할 명부·인수인계','사람이 바뀌어도 남는 약속',0],
+ ['money','헌금 입력','번호로만 입력(재정부)',0],['money','주보용 헌금 보고','종류별 건수·총액 자동',0],['money','헌금자 번호 대장','재정부만 보는 표',0],
+ ['money','기부금영수증 신청서','신청한 분만 해마다 발급',0],['money','연간 합계·발급 대상','홈택스에 옮길 목록',0],['money','헌금 찾기','빠진 기록 확인',0],
+ ['ops','재정 보고(월·특별헌금)','교인 공개용 요약',0],['ops','지출 결의서','두 사람이 확인',1],['ops','회의·의결 기록','결정과 이유를 한 장에',0],
+ ['ops','규칙의 세 층','법으로 정해진 것은 고정',0],['ops','운영 규칙 변경 기록','혼자 바꾸지 않게',0],['ops','문제 제기 접수','말한 사람이 불이익 없게',0]];
+const BOX=[['2026-12-07','근무·봉사 기록지','people',3,'todo'],['2026-12-06','근무·봉사 기록지','people',5,'done'],['2026-12-05','지출 결의서','ops',2,'done'],['2026-11-30','근무·봉사 기록지','people',4,'done']];
+let cur='people',filt='todo';
+const $=s=>document.getElementById(s);
+function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(t._);t._=setTimeout(()=>t.style.display='none',2200)}
+function tabs(){$('tabs').innerHTML=CAT.map(c=>`<button class="tab ${c.k===cur?'on':''}" style="--c:${c.c}" onclick="cur='${c.k}';draw()">${c.n}<span>${c.d}</span></button>`).join('')}
+function card(f){const c=CAT.find(x=>x.k===f[0]);return `<div class="card" style="--c:${c.c}"><div><b>${f[1]}</b>${f[3]?' <span class="st done">📷 사진 읽기</span>':''}<p>${c.n} · ${f[2]}</p></div><button class="btn p" onclick="toast('인쇄: ${f[1]} (시제품)')">인쇄</button>${f[3]?`<button class="btn" onclick="cur='box';draw()">사진 올리기</button>`:''}</div>`}
+function draw(){tabs();const v=$('view');
+ if(cur!=='box'){v.innerHTML=`<input type="search" placeholder="서식 이름으로 찾기 (예: 영수증, 회의)" oninput="search(this.value)"><div id="list">${F.filter(f=>f[0]===cur).map(card).join('')}</div>`;return}
+ const rows=BOX.filter(b=>filt==='all'||b[4]===filt);
+ v.innerHTML=`<div class="up"><b>📷 사진 올리기</b><p>서식을 위에서 찍어 올리면 서식 종류와 날짜를 알아서 정리해요.<br>읽은 값은 '확인 전'에 두고, 사람이 확인하면 표에 들어가요.</p><button class="btn p" onclick="toast('사진 선택 (시제품)')">사진 고르기</button></div>
+ <div class="chips">${[['todo','확인 전'],['done','확인 완료'],['all','전체']].map(([k,n])=>`<span class="chip ${filt===k?'on':''}" onclick="filt='${k}';draw()">${n}</span>`).join('')}</div>`+
+ (rows.length?rows.map(b=>{const c=CAT.find(x=>x.k===b[2]);return `<div class="card" style="--c:${c.c}"><div><b>${b[0]} · ${b[1]}</b><span class="st ${b[4]}">${b[4]==='todo'?'확인 전':'확인 완료'}</span><p>${c.n} · 읽은 줄 ${b[3]}개 (예시)</p></div><button class="btn${b[4]==='todo'?' p':''}" onclick="toast('${b[4]==='todo'?'읽은 값 확인 화면':'원본 사진 보기'} (시제품)')">${b[4]==='todo'?'확인하기':'보기'}</button></div>`}).join(''):'<p>해당하는 사진이 없어요.</p>')}
+function search(q){q=q.trim();const l=$('list');l.innerHTML=(q?F.filter(f=>f[1].includes(q)||f[2].includes(q)):F.filter(f=>f[0]===cur)).map(card).join('')||'<p>찾는 서식이 없어요.</p>'}
+draw();
+</script></body></html>
