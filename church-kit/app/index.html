@@ -33,7 +33,7 @@ const CAT=[
 const F=[
  ['people','봉사자 약정서','봉사 시작 전 함께 적는 한 장',0],['people','봉사 배정·교대표','이번 달 누가 언제, 몰리면 쉼 권장',0],
  ['people','봉사 맞추기','하고 싶은 일과 되는 때',0],['people','근무·봉사 기록지','찍어서 올리면 자동으로 읽어요',1],
- ['people','사역자 처우(점검·협의)','현황 점검과 협의 메모',0],['people','조 편성·자리 배치','무작위 또는 조건(운전·반주 등)으로 배치',2],['people','사례비 기록','지급할 때마다 한 줄',0],['people','역할 명부·인수인계','사람이 바뀌어도 남는 약속',0],
+ ['people','사역자 처우(점검·협의)','현황 점검과 협의 메모',0],['people','조 편성·자리 배치','무작위 또는 조건(운전·반주 등)으로 배치',2],['people','모임 도구함','사다리타기·돌림판·나눔 주제 뽑기',3],['people','사례비 기록','지급할 때마다 한 줄',0],['people','역할 명부·인수인계','사람이 바뀌어도 남는 약속',0],
  ['money','헌금 입력','번호로만 입력(재정부)',0],['money','주보용 헌금 보고','종류별 건수·총액 자동',0],['money','헌금자 번호 대장','재정부만 보는 표',0],
  ['money','기부금영수증 신청서','신청한 분만 해마다 발급',0],['money','연간 합계·발급 대상','홈택스에 옮길 목록',0],['money','헌금 찾기','빠진 기록 확인',0],
  ['ops','재정 보고(월·특별헌금)','교인 공개용 요약',0],['ops','지출 결의서','두 사람이 확인',1],['ops','회의·의결 기록','결정과 이유를 한 장에',0],
@@ -43,7 +43,7 @@ let cur='people',filt='todo';
 const $=s=>document.getElementById(s);
 function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(t._);t._=setTimeout(()=>t.style.display='none',2200)}
 function tabs(){$('tabs').innerHTML=CAT.map(c=>`<button class="tab ${c.k===cur?'on':''}" style="--c:${c.c}" onclick="cur='${c.k}';draw()">${c.n}<span>${c.d}</span></button>`).join('')}
-function card(f){const c=CAT.find(x=>x.k===f[0]);return `<div class="card" style="--c:${c.c}"><div><b>${f[1]}</b>${f[3]===1?' <span class="st done">📷 사진 읽기</span>':''}<p>${c.n} · ${f[2]}</p></div>${f[3]===2?`<a class="btn p" href="../team/" style="text-decoration:none">열기</a>`:`<button class="btn p" onclick="toast('인쇄: ${f[1]} (시제품)')">인쇄</button>`}${f[3]===1?`<button class="btn" onclick="cur='box';draw()">사진 올리기</button>`:''}</div>`}
+function card(f){const c=CAT.find(x=>x.k===f[0]);return `<div class="card" style="--c:${c.c}"><div><b>${f[1]}</b>${f[3]===1?' <span class="st done">📷 사진 읽기</span>':''}<p>${c.n} · ${f[2]}</p></div>${f[3]>=2?`<a class="btn p" href="../${f[3]===2?'team':'play'}/" style="text-decoration:none">열기</a>`:`<button class="btn p" onclick="toast('인쇄: ${f[1]} (시제품)')">인쇄</button>`}${f[3]===1?`<button class="btn" onclick="cur='box';draw()">사진 올리기</button>`:''}</div>`}
 function draw(){tabs();const v=$('view');
  if(cur!=='box'){v.innerHTML=`<input type="search" placeholder="서식 이름으로 찾기 (예: 영수증, 회의)" oninput="search(this.value)"><div id="list">${F.filter(f=>f[0]===cur).map(card).join('')}</div>`;return}
  const rows=BOX.filter(b=>filt==='all'||b[4]===filt);
