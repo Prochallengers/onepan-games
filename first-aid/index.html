@@ -9,7 +9,7 @@ canvas{background:#2b3240;max-width:100vw;max-height:calc(100vh - 28px);image-re
 #hud{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:8px;pointer-events:none;font-size:14px}
 .pill{background:rgba(0,0,0,.55);padding:6px 10px;border-radius:14px}
 #note{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:12px;background:#b3261e;padding:5px}
-#panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);background:#fff;color:#1d2330;border-radius:16px;padding:18px;display:none;box-shadow:0 10px 40px rgba(0,0,0,.5);max-height:86vh;overflow:auto}
+#panel{z-index:4;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);background:#fff;color:#1d2330;border-radius:16px;padding:18px;display:none;box-shadow:0 10px 40px rgba(0,0,0,.5);max-height:86vh;overflow:auto}
 #panel h2{margin:0 0 6px;font-size:20px}#panel p{margin:6px 0;line-height:1.5}
 .opt{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border:2px solid #d0d5de;border-radius:12px;background:#f6f7f9;font-size:16px;cursor:pointer;color:#1d2330}
 .opt:hover{border-color:#2f6fed}.go{background:#2f6fed;color:#fff;border:0;text-align:center}
@@ -20,7 +20,7 @@ small{color:#667}
 </style></head><body>
 <div id="wrap"><canvas id="c" width="800" height="560"></canvas>
 <div id="hud"><span class="pill" id="h1">점검 60초</span><span class="pill" id="h2">위험 0/6</span><span class="pill" id="h3"></span></div>
-<button id="act">살피기</button>
+<button id="act">살피기</button><button id="pz" style="position:absolute;top:8px;right:8px;border:0;border-radius:14px;background:rgba(0,0,0,.6);color:#fff;padding:7px 12px;font-size:14px;cursor:pointer">⏸ 일시정지</button><div id="pzv" style="display:none;position:absolute;inset:0;background:rgba(20,24,33,.85);color:#fff;align-items:center;justify-content:center;font-size:26px;flex-direction:column;gap:14px;z-index:10">⏸ 일시정지<button onclick="togglePause()" style="border:0;border-radius:12px;padding:10px 20px;font-size:17px;background:#2f6fed;color:#fff;cursor:pointer">계속하기</button></div>
 <div id="panel"></div>
 <div id="note">교육용 참고 게임입니다. 실제 상황에서는 바로 119에 신고하고 구급상황요원의 안내를 따르세요.</div></div>
 <script>
@@ -43,26 +43,34 @@ let pl={x:8.5*T,y:10.5*T,tx:null,ty:null},found=new Set(),aedSeen=false,phase='i
 let victim=null,inc=null,keys={},t0=performance.now(),log=[],score={ok:0,no:0,late:0},stepT=0;
 // ---------- 사고 시나리오 (출처는 first-aid-plan.md) ----------
 const S={
-arrest:{title:'쓰러진 동료',who:1,intro:'이 대리가 갑자기 쓰러졌어요! 반응이 없어 보여요.',steps:[
- {q:'먼저 무엇을 할까요?',o:[['주변이 안전한지 살피고 다가간다',1,'구조자가 다치면 아무도 도울 수 없어요. 안전 확인이 먼저예요.'],['바로 일으켜 앉힌다',0,'쓰러진 사람을 함부로 움직이지 않아요. 안전 확인과 반응 확인이 먼저예요.'],['물을 먹인다',0,'의식이 없는 사람에게 물을 주면 기도가 막힐 수 있어요.']]},
- {q:'반응을 어떻게 확인할까요?',o:[['양 어깨를 두드리며 "괜찮으세요?" 하고 크게 부른다',1,'어깨를 두드리며 크게 불러 반응을 봐요.'],['뺨을 세게 때린다',0,'때려서 깨우는 방법이 아니에요. 어깨를 두드리며 불러요.'],['손발을 주무른다',0,'반응 확인이 늦어져요. 어깨를 두드리며 불러요.']]},
+arrest:{title:'쓰러진 동료',who:1,ago:60,budget:150,agoText:'쓰러지고 약 1분 뒤에 발견했어요.',intro:'이 대리가 갑자기 쓰러졌어요! 반응이 없어 보여요.',steps:[
+ {q:'먼저 무엇을 할까요?',o:[['주변이 안전한지 살피고 다가간다',1,'구조자가 다치면 아무도 도울 수 없어요. 안전 확인이 먼저예요.'],['바로 일으켜 앉힌다',0,'쓰러진 사람을 함부로 움직이지 않아요. 안전 확인과 반응 확인이 먼저예요.'],['물을 먹인다',0,'의식이 없는 사람에게 물을 주면 기도가 막힐 수 있어요.','m']]},
+ {q:'반응을 어떻게 확인할까요?',o:[['양 어깨를 두드리며 "괜찮으세요?" 하고 크게 부른다',1,'어깨를 두드리며 크게 불러 반응을 봐요.'],['뺨을 세게 때린다',0,'때려서 깨우는 방법이 아니에요. 어깨를 두드리며 불러요.','m'],['손발을 주무른다',0,'반응 확인이 늦어져요. 어깨를 두드리며 불러요.']]},
  {q:'반응이 없어요. 도움을 어떻게 요청할까요?',o:[['"김 반장님! 119 신고하고 자동심장충격기 가져다 주세요!" 하고 한 사람을 지목한다',1,'"누가 좀"이라고 하면 서로 미룰 수 있어요. 한 사람을 정해서 부탁해요.'],['"누가 신고 좀 해 주세요!" 하고 외친다',0,'틀린 건 아니지만 서로 미루기 쉬워요. 한 사람을 지목하는 게 좋아요.'],['혼자 해결하려고 아무도 부르지 않는다',0,'119 신고와 자동심장충격기가 꼭 필요해요. 바로 도움을 요청해요.']]},
  {q:'숨을 쉬는지 어떻게 볼까요?',o:[['얼굴과 가슴을 보며 정상 호흡인지 빠르게 살핀다 (119 안내를 따른다)',1,'오래 끌지 말고 빠르게 봐요. 판단이 어려우면 119 상담요원의 안내를 따르면 돼요.'],['1분 동안 맥박을 찾는다',0,'일반인은 맥박을 찾느라 시간을 쓰지 않아요. 호흡을 빠르게 살펴요.'],['거울을 가져와 입에 대 본다',0,'시간이 너무 걸려요. 얼굴과 가슴을 빠르게 살펴요.']]},
- {q:'숨을 "컥컥" 헐떡이듯 가끔 쉬어요. 어떻게 할까요?',o:[['정상 호흡이 아니므로 바로 가슴압박을 시작한다',1,'헐떡이는 숨(심정지 호흡)은 정상 호흡이 아니에요. 바로 가슴압박!'],['숨을 쉬고 있으니 지켜본다',0,'헐떡이는 숨은 심정지의 신호일 수 있어요. 가슴압박을 시작해요.'],['구급차가 올 때까지 기다린다',0,'기다리는 동안 가슴압박이 필요해요.']]},
- {mini:'cpr'},{mini:'aed'},{mini:'cpr2'}],end:'구급대원이 도착해 이어받았어요.'},
-choke:{title:'숨이 막힌 동료',who:2,intro:'박 주임이 간식을 먹다가 두 손으로 목을 움켜쥐고 말을 못 해요!',steps:[
- {q:'기침을 하지도, 말을 하지도 못해요. 무엇을 할까요?',o:[['119 신고를 부탁하고 등 두드리기 5회를 한다',1,'성인은 등 두드리기 5회를 먼저 해요(2025 지침).'],['물을 마시게 한다',0,'물은 기도를 더 막을 수 있어요.'],['손가락을 입에 넣어 더듬는다',0,'보이지 않는 이물을 손가락으로 찾으면 더 깊이 밀어 넣을 수 있어요.']]},
+ {q:'숨을 "컥컥" 헐떡이듯 가끔 쉬어요. 어떻게 할까요?',o:[['정상 호흡이 아니므로 바로 가슴압박을 시작한다',1,'헐떡이는 숨(심정지 호흡)은 정상 호흡이 아니에요. 바로 가슴압박!'],['숨을 쉬고 있으니 지켜본다',0,'헐떡이는 숨은 심정지의 신호일 수 있어요. 가슴압박을 시작해요.','m'],['구급차가 올 때까지 기다린다',0,'기다리는 동안 가슴압박이 필요해요.']]},
+ {mini:'cpr'},{q:'김 반장이 자동심장충격기를 가져왔어요.',o:[['바로 전원을 켜고 음성 안내를 따른다',1,'자동심장충격기는 일반인도 음성 안내를 따라 쓸 수 있어요. 119 상담요원도 사용을 안내해요(2025 지침).'],['의료진만 쓸 수 있으니 구급대를 기다린다',0,'일반인도 쓸 수 있도록 만든 기계예요. 음성 안내를 따르면 돼요.','m'],['가슴압박을 멈추고 설명서부터 읽는다',0,'설명서를 읽을 필요 없어요. 켜면 음성이 순서를 알려 줘요.']]},{mini:'aed'},{mini:'cpr2'}],end:'구급대원이 도착해 이어받았어요.'},
+choke:{title:'숨이 막힌 동료',who:2,ago:20,budget:70,agoText:'목이 막힌 지 20초쯤 지났어요.',intro:'박 주임이 간식을 먹다가 두 손으로 목을 움켜쥐고 말을 못 해요!',steps:[
+ {q:'기침을 하지도, 말을 하지도 못해요. 무엇을 할까요?',o:[['119 신고를 부탁하고 등 두드리기 5회를 한다',1,'성인은 등 두드리기 5회를 먼저 해요(2025 지침).'],['물을 마시게 한다',0,'물은 기도를 더 막을 수 있어요.','m'],['손가락을 입에 넣어 더듬는다',0,'보이지 않는 이물을 손가락으로 찾으면 더 깊이 밀어 넣을 수 있어요.','m']]},
  {q:'등 두드리기 5회로 나오지 않았어요.',o:[['뒤에서 감싸 안고 배꼽과 명치 사이를 위로 밀어 올리는 복부 밀어내기 5회',1,'효과가 없으면 복부 밀어내기 5회로 넘어가요.'],['더 세게 등을 계속 두드린다',0,'5회 뒤 효과가 없으면 복부 밀어내기로 바꿔요.'],['눕혀서 기다린다',0,'의식이 있는 동안에는 등 두드리기와 복부 밀어내기를 이어 가요.']]},
  {q:'아직 막혀 있어요. 언제까지 할까요?',o:[['등 두드리기 5회와 복부 밀어내기 5회를 번갈아 하고, 이물이 나오면 멈춘다. 의식을 잃으면 바로 눕혀 심폐소생술로 바꾼다',1,'이물이 나오면 멈추고, 의식을 잃으면 심폐소생술로 바꿔요. 이물이 나와도 병원 진료가 필요해요.'],['포기하고 구급차만 기다린다',0,'구급차가 오는 동안에도 계속해요.'],['이물이 나와도 정해진 횟수를 다 채운다',0,'이물이 나오면 멈춰요.']]},
  {q:'의식을 잃고 쓰러졌어요!',o:[['바닥에 눕히고 바로 심폐소생술(가슴압박)을 시작한다',1,'의식을 잃으면 바로 심폐소생술로 바꿔요.'],['일으켜 세워 다시 복부 밀어내기를 한다',0,'의식이 없으면 눕히고 가슴압박을 해요.']]},
  {mini:'cpr'}],end:'구급대원이 도착해 이어받았어요. 이물이 나온 뒤에도 병원 진료가 필요해요.'},
-burn:{title:'뜨거운 물에 덴 동료',who:2,intro:'냄비가 걸려 넘어지며 박 주임 손등에 뜨거운 물이 쏟아졌어요!',steps:[
+burn:{title:'뜨거운 물에 덴 동료',who:2,ago:30,budget:80,agoText:'데인 지 30초쯤 지났어요.',intro:'냄비가 걸려 넘어지며 박 주임 손등에 뜨거운 물이 쏟아졌어요!',steps:[
  {q:'가장 먼저?',o:[['불을 끄고 뜨거운 것에서 떨어지게 한다',1,'더 다치지 않게 열원부터 멀리해요.'],['일단 사진을 찍어 둔다',0,'지금은 식히는 게 급해요.']]},
- {q:'데인 부위를 어떻게 할까요?',o:[['흐르는 시원한 물로 20분 이상 식힌다',1,'찬물로 20분 이상 식혀요(정책브리핑 화상 응급처치).'],['된장이나 치약을 바른다',0,'검증되지 않은 민간요법이에요. 물로 식히는 게 먼저예요.'],['잠깐 1분만 식힌다',0,'너무 짧아요. 20분 이상 식혀요.']]},
- {q:'물집이 생겼어요.',o:[['터뜨리지 않고 깨끗한 거즈로 덮는다',1,'물집은 터뜨리지 않고 깨끗한 거즈로 덮어요.'],['바늘로 터뜨린다',0,'물집은 터뜨리지 않아요.']]},
+ {q:'데인 부위를 어떻게 할까요?',o:[['흐르는 시원한 물로 20분 이상 식힌다',1,'찬물로 20분 이상 식혀요(정책브리핑 화상 응급처치).'],['된장이나 치약을 바른다',0,'검증되지 않은 민간요법이에요. 물로 식히는 게 먼저예요.','m'],['잠깐 1분만 식힌다',0,'너무 짧아요. 20분 이상 식혀요.','m']]},
+ {q:'물집이 생겼어요.',o:[['터뜨리지 않고 깨끗한 거즈로 덮는다',1,'물집은 터뜨리지 않고 깨끗한 거즈로 덮어요.'],['바늘로 터뜨린다',0,'물집은 터뜨리지 않아요.','m']]},
  {q:'피부가 하얗게 또는 검게 변하고 감각이 없어요.',o:[['바로 병원(119)으로 간다',1,'깊은 화상은 바로 병원으로 가야 해요.'],['괜찮아 보이니 그냥 둔다',0,'감각이 없는 깊은 화상일 수 있어요. 바로 병원으로!']]}],end:'병원으로 이송했어요.'},
-shock:{title:'감전된 동료',who:0,intro:'김 반장이 벗겨진 전선을 만지다 쓰러졌어요! 아직 전선에 닿아 있어요.',steps:[
- {q:'가장 먼저?',o:[['맨손으로 만지지 않고, 떨어진 안전한 곳에서 119에 신고한다. 차단기를 안전하게 내릴 수 있을 때만 전원을 끈다',1,'전기가 흐르는 사람을 만지면 구조자도 감전돼요. 내 안전이 먼저이고, 전원 조작이 위험하면 하지 말고 119와 전문가를 기다려요.'],['손을 잡아 끌어낸다',0,'구조자도 감전돼요! 절대 만지지 마세요.'],['물을 뿌린다',0,'물은 전기를 더 잘 통하게 해요.']]},
+seizure:{title:'경련하는 동료',who:1,ago:180,budget:90,agoText:'동료 말로는 벌써 3분째 떨고 있대요.',intro:'이 대리가 갑자기 쓰러져 온몸을 떨고 있어요!',steps:[
+ {q:'가장 먼저 무엇을 할까요?',o:[['주변의 딱딱하거나 위험한 물건을 치우고, 곁에 머물며 시간을 잰다',1,'다치지 않게 주변을 치우고 발작 시간을 재요.'],['팔다리를 꽉 붙잡아 떨림을 멈추게 한다',0,'붙잡으면 환자나 구조자가 다칠 수 있어요. 억지로 멈추게 하지 않아요.','m'],['혀를 깨물지 않게 입에 수건이나 숟가락을 넣는다',0,'입에는 아무것도 넣지 않아요.','m']]},
+ {q:'누운 채로 떨고 있어요. 자세는?',o:[['옆으로 부드럽게 돌려 눕힌다',1,'옆으로 눕히면 숨길이 막히지 않게 도와요.'],['물을 먹여 진정시킨다',0,'완전히 깨어날 때까지 물이나 음식을 주지 않아요.']]},
+ {q:'시계를 보니 5분이 넘었는데도 계속돼요.',o:[['바로 119에 신고한다',1,'5분이 넘게 계속되면 119에 신고해요. 처음 겪는 발작, 다친 경우, 깨어나기 힘들어하는 경우도 신고해요.'],['곧 멈출 테니 끝날 때까지 기다린다',0,'5분이 넘으면 기다리지 말고 119에 신고해요.']]},
+ {q:'떨림이 멈췄어요. 다음은?',o:[['안전한 곳에서 쉬게 하고, 무슨 일이 있었는지 차분히 알려 준다',1,'곁에 머물며 안심시키고 쉬게 해요.'],['괜찮아 보이니 바로 일을 시킨다',0,'완전히 회복할 때까지 쉬게 해요.']]}],end:'구급대원이 도착해 이어받았어요.'},
+stroke:{title:'말이 어눌해진 동료',who:0,ago:7200,budget:70,agoText:'점심 먹고 2시간쯤 전부터 이상했대요.',intro:'김 반장이 갑자기 말이 어눌해지고, 한쪽 팔에 힘이 빠진다고 해요.',steps:[
+ {q:'"이~" 하고 웃어 보라니 얼굴 한쪽이 처져요. 어떻게 할까요?',o:[['뇌졸중이 의심되니 바로 119에 신고한다',1,'"이웃·손발·시선"(웃지 못함, 한쪽 팔다리 힘 빠짐, 시선 쏠림)이 보이면 바로 119예요.'],['좀 쉬면 나아질 테니 지켜본다',0,'뇌졸중은 치료할 수 있는 시간이 정해져 있어요. 기다리지 말고 119에 신고해요.','m'],['내일 아침 병원에 가자고 한다',0,'시간이 가장 중요해요. 바로 119에 신고해요.']]},
+ {q:'증상이 2시간 전부터였대요. 이미 늦은 걸까요?',o:[['그래도 바로 119 — 치료할 수 있는 시간이 남아 있을 수 있다',1,'뇌경색 혈전용해 치료는 증상 시작 후 4.5시간 안, 큰 혈관이 막힌 경우의 시술은 6시간(경우에 따라 24시간)까지 시도해요. 판단은 병원이 해요.'],['이미 늦었으니 집에서 쉬게 한다',0,'늦었다고 단정하지 말아요. 치료 가능 시간은 병원이 판단해요. 바로 119!','m']]},{q:'119에 꼭 알려 줄 정보는?',o:[['증상이 처음 시작된 시각',1,'뇌경색 혈전용해 치료는 증상 시작 후 4.5시간 안에 가능해서, 시작 시각이 치료 판단에 중요해요.'],['오늘 점심 메뉴',0,'증상이 처음 시작된 시각이 가장 중요해요.']]}],end:'구급대원이 도착해 뇌졸중 치료가 가능한 병원으로 이송했어요.'},
+shock:{title:'감전된 동료',who:0,ago:30,budget:150,agoText:'쓰러진 지 30초쯤 지났어요.',intro:'김 반장이 벗겨진 전선을 만지다 쓰러졌어요! 아직 전선에 닿아 있어요.',steps:[
+ {q:'가장 먼저?',o:[['맨손으로 만지지 않고, 떨어진 안전한 곳에서 119에 신고한다. 차단기를 안전하게 내릴 수 있을 때만 전원을 끈다',1,'전기가 흐르는 사람을 만지면 구조자도 감전돼요. 내 안전이 먼저이고, 전원 조작이 위험하면 하지 말고 119와 전문가를 기다려요.'],['손을 잡아 끌어낸다',0,'구조자도 감전돼요! 절대 만지지 마세요.','m'],['물을 뿌린다',0,'물은 전기를 더 잘 통하게 해요.','m']]},
  {q:'전기가 완전히 끊긴 것이 확인됐어요. 다음은?',o:[['"이 대리님! 자동심장충격기 가져다 주세요!" 하고 지목한 뒤 반응을 확인한다',1,'한 사람을 지목해서 AED를 부탁해요. 전기가 끊긴 게 확인된 뒤에만 다가가요.'],['괜찮은지 혼자 지켜본다',0,'감전은 겉으로 멀쩡해 보여도 위험할 수 있어요. 도움을 요청해요.']]},
  {q:'반응이 없고 정상적으로 숨을 쉬지 않아요.',o:[['바로 가슴압박을 시작한다',1,'반응과 정상 호흡이 없으면 심폐소생술을 해요.'],['화상 부위부터 식힌다',0,'숨을 안 쉬면 가슴압박이 먼저예요.']]},
  {mini:'cpr'},{mini:'aed'},{mini:'cpr2'}],end:'구급대원이 도착해 이어받았어요.'}};
@@ -77,12 +85,17 @@ const dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
 function near(x,y,r){let all=hz.filter(h=>!found.has(h.id));if(!aedSeen)all=all.concat([info]);return all.find(h=>dist(x,y,(h.x+.5)*T,(h.y+.5)*T)<r*T)}
 function tryAct(){if(phase!=='explore')return;const h=near(pl.x,pl.y,1.6);if(!h)return;
  if(h===info){aedSeen=true;toast('발견: '+h.t+' — '+h.d)}else{found.add(h.id);toast('위험 제거: '+h.t+' — '+h.d)}}
+function togglePause(){paused=!paused;document.getElementById('pzv').style.display=paused?'flex':'none'}
+document.getElementById('pz').onclick=togglePause;
+addEventListener('keydown',e=>{if(e.key==='p'||e.key==='P'||e.key==='Escape')togglePause()});
 let toastT=0,toastS='';function toast(s){toastS=s;toastT=4}
 function blocked(x,y){const r=12;for(const w of walls.concat(furn)){if(x+r>w[0]*T&&x-r<(w[0]+w[2])*T&&y+r>w[1]*T&&y-r<(w[1]+w[3])*T)return true}return false}
 // ---------- 루프 ----------
 let last=performance.now(),mini=null;
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
-function update(dt){if(toastT>0)toastT-=dt;
+function update(dt){if(paused){hud();return}if(toastT>0)toastT-=dt;
+ if(phase==='steps'&&asking&&!mini)clock+=dt;
+ if(inc&&inc.budget&&['run','steps'].includes(phase)&&inc.budget-clock<=0){timeUp();return}
  if(phase==='explore'||phase==='run'){let vx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),vy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
   if(vx||vy)pl.tx=null;else if(pl.tx!=null){const dx=pl.tx-pl.x,dy=pl.ty-pl.y,l=Math.hypot(dx,dy);if(l<4)pl.tx=null;else{vx=dx/l;vy=dy/l}}
   const sp=(phase==='run'?190:150)*dt,l=Math.hypot(vx,vy)||1;const nx=pl.x+vx/l*sp,ny=pl.y+vy/l*sp;
@@ -93,9 +106,9 @@ function update(dt){if(toastT>0)toastT-=dt;
  if(mini&&mini.update)mini.update(dt);
  hud()}
 function hud(){const a=document.getElementById('h1'),b=document.getElementById('h2'),c=document.getElementById('h3');
- b.textContent='위험 '+found.size+'/'+hz.length+(aedSeen?' · AED 위치 확인':'');
- if(phase==='explore')a.textContent='안전 점검 '+Math.ceil(clock)+'초';else if(phase!=='intro')a.textContent='사고 후 '+clock.toFixed(1)+'초';
- c.textContent=phase==='run'?'▶ '+victim.n+'에게 달려가세요':'';c.style.display=c.textContent?'':'none'}
+ const mmss=t=>{t=Math.max(0,Math.floor(t));return t>=3600?Math.floor(t/3600)+'시간 '+Math.floor(t%3600/60)+'분':Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+ if(phase==='explore')a.textContent='안전 점검 '+Math.ceil(clock)+'초';else if(inc&&['run','steps','popup'].includes(phase)){a.textContent='발생 후 '+mmss(inc.ago+clock);b.textContent='남은 시간 '+mmss(inc.budget-clock);b.style.background=inc.budget-clock<15?'rgba(179,38,30,.85)':''}
+ c.textContent=phase==='run'?'▶ '+victim.n+'에게 달려가세요':'';if(!(inc&&['run','steps','popup'].includes(phase))){b.textContent='위험 '+found.size+'/'+hz.length+(aedSeen?' · AED 위치 확인':'');b.style.background=''}c.style.display=c.textContent?'':'none'}
 function draw(){g.clearRect(0,0,800,560);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){g.fillStyle=(x<9&&y<7)?'#d8dde6':(x>11&&y<6)?'#efe6d6':(x>10&&y>7)?'#c7ccd3':'#e4e7ec';g.fillRect(x*T,y*T,T,T)}
  g.strokeStyle='rgba(0,0,0,.05)';for(let x=0;x<=W;x++){g.beginPath();g.moveTo(x*T,0);g.lineTo(x*T,560);g.stroke()}
@@ -125,17 +138,26 @@ function startIncident(){ACT.style.display='none';
  const map={cord:'shock',pot:'burn'};let key=null;for(const k of ['cord','pot'])if(!found.has(k)){key=map[k];break}
  if(!key)key=Math.random()<.5?'arrest':'choke';
  inc=S[key];victim=npcs[inc.who];phase='popup';clock=0;
- panel(`<h2>🚨 ${inc.title}</h2><p>${inc.intro}</p>${key==='shock'||key==='burn'?'<p><small>점검 때 고치지 못한 위험이 사고로 이어졌어요.</small></p>':'<p><small>심정지나 질식처럼 미리 막기 어려운 사고도 있어요. 그래서 대처법을 알아 두어야 해요.</small></p>'}<button class="opt go" onclick="hide();phase='run'">달려가기</button>`)}
-let stepI=0,cur=null;
+ panel(`<h2>🚨 ${inc.title}</h2><p>${inc.intro}</p><p><b>⏱ ${inc.agoText}</b> 남은 시간 안에 처치를 마쳐야 해요.</p>${key==='shock'||key==='burn'?'<p><small>점검 때 고치지 못한 위험이 사고로 이어졌어요.</small></p>':'<p><small>심정지나 질식처럼 미리 막기 어려운 사고도 있어요. 그래서 대처법을 알아 두어야 해요.</small></p>'}<button class="opt go" onclick="hide();phase='run'">달려가기</button>`)}
+let stepI=0,cur=null,asking=false,paused=false,mode='site';
+const IGN={arrest:'아무도 다가가지 않아 이 대리가 쓰러진 채로 시간이 흘렀어요. 지나가던 사람들도 "누군가 신고했겠지" 하고 지나쳤어요(방관자 효과). 심정지는 몇 분 사이에 결과가 크게 달라져요.',
+choke:'박 주임은 혼자 숨을 쉬려고 애쓰다 쓰러졌어요. 목을 움켜쥐는 손짓은 "숨을 못 쉰다"는 신호예요.',
+burn:'박 주임은 혼자 손을 식힐 곳을 찾았지만, 식히는 시간이 늦어져 화상이 더 깊어질 수 있었어요.',
+shock:'아무도 전원을 막지 않아, 다른 사람도 같은 전선에 다가갈 뻔했어요. 감전 현장은 2차 사고가 잦아요.',
+seizure:'아무도 곁에 없어 이 대리가 책상 모서리에 부딪힐 뻔했어요. 발작 시간을 잰 사람도 없어 119 신고 시점을 놓쳤어요.',
+stroke:'김 반장은 "좀 쉬면 낫겠지" 하며 퇴근했어요. 뇌졸중은 시간이 지날수록 치료할 수 있는 방법이 줄어요.'};
+function incKey(){return Object.keys(S).find(k=>S[k]===inc)}
+function ignoreEnd(){phase='done';asking=false;hide();panel(`<h2>👀 구경꾼 엔딩</h2><div class="fb no">${IGN[incKey()]}</div><p>게임에서는 다시 돌아갈 수 있어요. 실제 상황에서는 지나치지 말고 119부터 불러 주세요. 직접 처치가 어렵다면 신고와 "도와주세요" 외침만으로도 큰 도움이 돼요.</p><button class="opt go" onclick="phase='steps';stepI=0;clock=0;showStep()">돌아가서 돕기</button><button class="opt" onclick="location.reload()">처음으로</button>`)}
+function timeUp(){phase='done';asking=false;mini=null;ACT.style.display='none';panel(`<h2>⏰ 시간 초과</h2><div class="fb no">구급대가 도착할 때까지 필요한 처치를 다 하지 못했어요. 실제로는 시간이 지날수록 회복 가능성이 줄어드는 상황이 많아요.</div><p>틀린 선택마다 5초가 더 걸려요. 처음부터 다시 해 보세요.</p><button class="opt go" onclick="${mode==='practice'?`practice('${incKey()}')`:'location.reload()'}">다시 하기</button><button class="opt" onclick="location.reload()">처음으로</button>`)}
 function showStep(){const s=inc.steps[stepI];if(!s)return finish();
  if(s.mini){hide();startMini(s.mini);return}
- cur=s;stepT=0;const o=s.o.map((x,i)=>[x,i]).sort(()=>Math.random()-.5);
- panel(`<p><small>${inc.title} · ${stepI+1}/${inc.steps.length}</small></p><h2>${s.q}</h2><div class="bar"><i id="tb" style="width:100%"></i></div>`+o.map(([x,i])=>`<button class="opt" onclick="pick(${i})">${x[0]}</button>`).join(''));
+ cur=s;stepT=0;asking=true;let o=s.o.map((x,i)=>[x,i]).sort(()=>Math.random()-.5);if(stepI===0)o.push([['못 본 척 지나간다'],-1]);
+ panel(`<p><small>${inc.title} · ${stepI+1}/${inc.steps.length}</small></p><h2>${s.q}</h2><div class="bar"><i id="tb" style="width:100%"></i></div>`+o.map(([x,i])=>`<button class="opt" onclick="${i<0?'ignoreEnd()':`pick(${i})`}">${x[0]}</button>`).join(''));
  tick()}
-function tick(){const b=document.getElementById('tb');if(!b||phase!=='steps')return;b.style.width=Math.max(0,100-stepT*10)+'%';if(stepT<10)requestAnimationFrame(tick)}
-function pick(i){const x=cur.o[i];if(stepT>10)score.late++;
+function tick(){const b=document.getElementById('tb');if(!b||phase!=='steps')return;b.style.width=Math.max(0,100-stepT*10)+'%';if(stepT<10||paused)requestAnimationFrame(tick)}
+function pick(i){const x=cur.o[i];asking=false;if(stepT>10)score.late++;
  if(x[1]){score.ok++;log.push(['ok',cur.q,x[2]])}else{score.no++;clock+=5;log.push(['no',cur.q,x[2]])}
- panel(`<div class="fb ${x[1]?'ok':'no'}"><b>${x[1]?'좋아요!':'다시 생각해 봐요 (+5초)'}</b><br>${x[2]}</div>`+(x[1]?'':`<p><b>정답:</b> ${cur.o.find(z=>z[1])[0]}</p>`)+`<button class="opt go" onclick="stepI++;showStep()">다음</button>`)}
+ panel(`<div class="fb ${x[1]?'ok':'no'}"><b>${x[1]?'좋아요!':'다시 생각해 봐요 (+5초)'}</b>${x[3]==='m'?' <span style="background:#fff3cd;border-radius:8px;padding:1px 6px">💡 흔한 오해</span>':''}<br>${x[2]}</div>`+(x[1]?'':`<p><b>정답:</b> ${cur.o.find(z=>z[1])[0]}</p>`)+`<button class="opt go" onclick="stepI++;showStep()">다음</button>`)}
 // ---------- 미니게임: 가슴압박 ----------
 function startMini(kind){if(kind==='aed')return aedMini();
  const need=30;let n=0,ts=[],flash=0;
@@ -179,12 +201,16 @@ function aedMini(){let st=0,pads=[];const tgt=[[350,175],[478,292]];// 화면 �
   g.fillStyle='#fff';g.font='bold 18px sans-serif';g.fillText('자동심장충격기',400,60);g.font='15px sans-serif';g.fillText(steps[st],400,90)}};}
 // ---------- 결과 ----------
 function finish(){phase='done';const tot=score.ok+score.no,acc=tot?score.ok/tot:0,haz=found.size/hz.length;
- const pts=Math.round(acc*60+haz*30+(aedSeen?10:0)-Math.min(20,score.late*4));const grade=pts>=90?'S':pts>=75?'A':pts>=55?'B':'C';
- panel(`<h2>결과: ${grade} (${pts}점)</h2><p>${inc.end}</p><p>위험 제거 ${found.size}/${hz.length} · AED 위치 ${aedSeen?'확인':'모름'} · 판단 ${score.ok}/${tot} · 사고 후 ${clock.toFixed(1)}초</p>
+ const pts=mode==='practice'?Math.round(acc*100-Math.min(20,score.late*4)):Math.round(acc*60+haz*30+(aedSeen?10:0)-Math.min(20,score.late*4));const grade=pts>=90?'S':pts>=75?'A':pts>=55?'B':'C';
+ panel(`<h2>결과: ${grade} (${pts}점)</h2><p>${inc.end}</p><p>${mode==='practice'?'':`위험 제거 ${found.size}/${hz.length} · AED 위치 ${aedSeen?'확인':'모름'} · `}판단 ${score.ok}/${tot} · 걸린 시간 ${clock.toFixed(1)}초</p>
  <h3>배운 점</h3>${log.map(l=>`<div class="fb ${l[0]==='ok'?'ok':'no'}"><b>${l[1]}</b><br>${l[2]}</div>`).join('')}
  <p><small>이 게임은 교육용 참고 자료이며 의료 지침을 대신하지 않아요. 정확한 방법은 강사와 함께하는 실습 교육으로 익히세요(2025 지침 권고). 실제 상황에서는 바로 119에 신고하세요.</small></p>
- <button class="opt go" onclick="location.reload()">다시 하기</button>`)}
+ <button class="opt go" onclick="location.reload()">처음으로</button>${mode==='practice'?'<button class="opt" onclick="practiceMenu()">다른 상황 연습</button>':''}`)}
 function panel(h){P.innerHTML=h;P.style.display='block'}function hide(){P.style.display='none'}
-panel(`<h2>골든타임 현장</h2><p>점심 직전, 작은 회사의 하루. <b>60초 동안</b> 사무실·탕비실·작업장을 돌아다니며 <b>위험 6곳</b>을 찾아 고치고, <b>자동심장충격기 위치</b>도 확인하세요.</p><p>그 다음, 사고가 일어나요. 고치지 못한 위험은 실제 사고로 이어질 수 있어요.</p><p><small>이동: 방향키/WASD 또는 화면 누르기 · 살피기: E/스페이스 또는 파란 버튼</small></p><p><small>교육용 참고 게임입니다. 실제 상황은 119.</small></p><button class="opt go" onclick="hide();phase='explore'">시작</button>`);
+panel(`<h2>골든타임 현장</h2><p>점심 직전, 작은 회사의 하루. <b>60초 동안</b> 사무실·탕비실·작업장을 돌아다니며 <b>위험 6곳</b>을 찾아 고치고, <b>자동심장충격기 위치</b>도 확인하세요.</p><p>그 다음, 사고가 일어나요. 고치지 못한 위험은 실제 사고로 이어질 수 있어요.</p><p><small>이동: 방향키/WASD 또는 화면 누르기 · 살피기: E/스페이스 또는 파란 버튼</small></p><p><small>교육용 참고 게임입니다. 실제 상황은 119.</small></p><button class="opt go" onclick="hide();phase='explore'">현장 모드 시작 (돌아다니며 위험 찾기)</button><button class="opt" onclick="practiceMenu()">상황 연습 (상황을 골라 처치 순서만 연습)</button>`);
+const PNAME={arrest:'쓰러져 반응이 없어요 (심정지)',choke:'목을 움켜쥐고 말을 못 해요 (기도폐쇄)',burn:'뜨거운 물에 데었어요 (화상)',shock:'전선에 닿아 쓰러졌어요 (감전)',seizure:'온몸을 떨며 쓰러졌어요 (경련)',stroke:'말이 어눌하고 한쪽 힘이 빠져요 (뇌졸중 의심)'};
+function practiceMenu(){panel('<h2>상황 연습</h2><p>상황을 고르면 바로 처치 순서를 연습해요.</p>'+Object.keys(PNAME).map(k=>`<button class="opt" onclick="practice('${k}')">${PNAME[k]}</button>`).join('')+'<p><small>교육용 참고입니다. 실제 상황은 119.</small></p>')}
+function practice(k){inc=S[k];victim=npcs[inc.who];pl.x=victim.x-30;pl.y=victim.y;clock=0;log=[];score={ok:0,no:0,late:0};mode='practice';phase='popup';stepI=0;
+ panel(`<h2>🚨 ${inc.title}</h2><p>${inc.intro}</p><p><b>⏱ ${inc.agoText}</b> 남은 시간 안에 처치를 마쳐야 해요. 이미 지난 시간도 생각하며 판단하세요.</p><button class="opt go" onclick="phase='steps';showStep()">시작</button>`)}
 requestAnimationFrame(loop);
 </script></body></html>
